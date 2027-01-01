@@ -8,3 +8,4 @@ parameters:
         templateBind: false
         singleArgKeyValueShorthand: false
         strictTemplateInference: false
+        persistentVar: false

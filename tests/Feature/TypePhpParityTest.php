@@ -39,4 +39,5 @@ it('rejects invalid code on the exact same line in both TypePHP runtime and PHPS
     '@template-bind on variadic function' => ['invalid-variadic-bind.php', 'variadic-bind', 'typephp.templateBind.argument'],
     'strict first-arg template inference without @template-bind' => ['invalid-strict-variadic.php', 'strict-variadic', 'typephp.templateInference.argument'],
     'named @var on local assignment validating constructor list<T>' => ['invalid-local-var-ctor.php', 'local-var-ctor', 'typephp.annotatedNew.argument'],
+    'persistent @var reassignment' => ['invalid-persistent-var.php', 'persistent-var-reassign', 'typephp.persistentVar.assign'],
 ]);

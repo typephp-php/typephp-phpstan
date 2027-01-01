@@ -56,3 +56,14 @@ it('does not report typephp.* errors when annotatedNew and templateBind are disa
         }
     }
 });
+
+it('allows @var variable reassignment when persistentVar is disabled', function (): void {
+    $result = PhpStanProcessRunner::analyse(
+        __DIR__ . '/../Fixtures/ConfigFlags/persistent-var-disabled.neon',
+        __DIR__ . '/../Fixtures/Parity/invalid-persistent-var.php',
+    );
+
+    expect($result['internalErrors'])->toBe([]);
+    expect($result['errors'])->toBe([]);
+    expect($result['exitCode'])->toBe(0);
+});
