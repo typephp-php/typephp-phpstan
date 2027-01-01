@@ -119,25 +119,38 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
             return;
         }
 
+        $expr = $node->expr;
+
+        if (
+            ($expr instanceof Node\Expr\Assign || $expr instanceof Node\Expr\AssignOp || $expr instanceof Node\Expr\AssignRef)
+            && $expr->var instanceof Node\Expr\Variable
+            && \is_string($expr->var->name)
+        ) {
+            $matched = $this->findVarDocForVariable($node, $expr->var->name);
+            if ($matched === null) {
+                return;
+            }
+
+            if ($expr->expr instanceof Node\Expr\New_) {
+                $this->attachNewVarDoc($expr->expr, $matched['doc'], chainOnly: false, varName: $matched['varName'], fromLocalAssign: true);
+
+                return;
+            }
+
+            $rootNew = $this->findChainedRootNew($expr->expr);
+            if ($rootNew !== null) {
+                $this->attachNewVarDoc($rootNew, $matched['doc'], chainOnly: true, varName: $matched['varName'], fromLocalAssign: true);
+            }
+
+            return;
+        }
+
         $doc = $this->findUnnamedVarDoc($node);
         if ($doc === null) {
             return;
         }
 
-        $expr = $node->expr;
-
         if ($expr instanceof Node\Expr\Assign || $expr instanceof Node\Expr\AssignOp || $expr instanceof Node\Expr\AssignRef) {
-            if ($expr->var instanceof Node\Expr\Variable) {
-                // Local `$x = new Box()` is handled natively by PHPStan.
-                // Propagate only when `$x = (new Box())->...` has a chained root `new`.
-                $rootNew = $this->findChainedRootNew($expr->expr);
-                if ($rootNew !== null) {
-                    $this->attachNewVarDoc($rootNew, $doc, chainOnly: true);
-                }
-
-                return;
-            }
-
             // Non-variable assignment: `$this->box = new Box()`, `$arr[] = new Box()`, or `(new Box())->prop = 1`
             if ($expr->expr instanceof Node\Expr\New_) {
                 if ($this->attachNewVarDoc($expr->expr, $doc, chainOnly: false)) {
@@ -272,10 +285,11 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 
         $doc = $this->findUnnamedVarDoc($node);
         if ($doc !== null) {
-            // Direct @var on `new` takes precedence over an outer chain-only @var.
             $this->markClaimed($doc);
             $node->setAttribute(AnnotationAttributes::NEW_VAR_DOC, $doc->getText());
+            $node->setAttribute(AnnotationAttributes::NEW_VAR_NAME, '');
             $node->setAttribute(AnnotationAttributes::NEW_VAR_CHAIN_ONLY, false);
+            $node->setAttribute(AnnotationAttributes::NEW_VAR_FROM_LOCAL_ASSIGN, false);
         }
     }
 
@@ -325,22 +339,61 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         }
     }
 
-    private function attachNewVarDoc(Node\Expr\New_ $target, Doc $doc, bool $chainOnly): bool
-    {
+    private function attachNewVarDoc(
+        Node\Expr\New_ $target,
+        Doc $doc,
+        bool $chainOnly,
+        string $varName = '',
+        bool $fromLocalAssign = false,
+    ): bool {
         if ($target->getAttribute(AnnotationAttributes::NEW_VAR_DOC) !== null) {
             return false;
         }
 
-        // Do not overwrite if `new` carries its own direct unnamed @var docblock.
         if ($this->findUnnamedVarDoc($target) !== null) {
             return false;
         }
 
         $this->markClaimed($doc);
         $target->setAttribute(AnnotationAttributes::NEW_VAR_DOC, $doc->getText());
+        $target->setAttribute(AnnotationAttributes::NEW_VAR_NAME, $varName);
         $target->setAttribute(AnnotationAttributes::NEW_VAR_CHAIN_ONLY, $chainOnly);
+        $target->setAttribute(AnnotationAttributes::NEW_VAR_FROM_LOCAL_ASSIGN, $fromLocalAssign);
 
         return true;
+    }
+
+    /**
+     * @return array{doc: Doc, varName: string}|null
+     */
+    private function findVarDocForVariable(Node $node, string $targetVarName): ?array
+    {
+        $comments = $node->getComments();
+        for ($i = \count($comments) - 1; $i >= 0; $i--) {
+            $comment = $comments[$i];
+            if (! ($comment instanceof Doc) || $this->isClaimed($comment)) {
+                continue;
+            }
+
+            $text = $comment->getText();
+            if (! str_contains($text, '@var') && ! str_contains($text, '@phpstan-var') && ! str_contains($text, '@psalm-var')) {
+                continue;
+            }
+
+            if ($this->respectTypePhpIgnore && InlineVarExtractor::hasTypePhpIgnoreTag($text)) {
+                return null;
+            }
+
+            $matchedVarName = InlineVarExtractor::matchVarTag($text, $targetVarName);
+            if ($matchedVarName !== null) {
+                return [
+                    'doc' => $comment,
+                    'varName' => $matchedVarName,
+                ];
+            }
+        }
+
+        return null;
     }
 
     private function attachTemplateBindDoc(Node\Expr $expr, Comment $comment): void

@@ -25,6 +25,7 @@ final class AnnotatedNewResolution
         public readonly bool $unresolvableType,
         public readonly bool $classMismatch,
         public readonly array $genericErrors,
+        public readonly bool $isFromLocalAssign = false,
     ) {
     }
 }

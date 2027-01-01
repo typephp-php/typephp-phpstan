@@ -38,4 +38,15 @@ final class AnnotationAttributes
      * when `respectTypePhpIgnore` is enabled.
      */
     public const TYPEPHP_IGNORED = 'typephp_phpstan_ignored';
+
+    /**
+     * Matched variable name (without `$`) for a named `@var Type $var` attached to `New_`,
+     * or `''` for an unnamed `@var`.
+     */
+    public const NEW_VAR_NAME = 'typephp_phpstan_new_var_name';
+
+    /**
+     * True when NEW_VAR_DOC came from a local variable assignment  @var Box<int> $box  $box = new Box(...)).
+     */
+    public const NEW_VAR_FROM_LOCAL_ASSIGN = 'typephp_phpstan_new_var_from_local_assign';
 }

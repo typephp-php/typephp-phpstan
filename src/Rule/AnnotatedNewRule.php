@@ -42,6 +42,10 @@ final class AnnotatedNewRule implements Rule
         $className = $resolution->instantiatedClass->getDisplayName(false);
 
         if ($resolution->unresolvableType) {
+            if ($resolution->isFromLocalAssign) {
+                return [];
+            }
+
             return [
                 RuleErrorBuilder::message(\sprintf(
                     'Inline @var annotation on instantiation of class %s could not be resolved.',
@@ -54,6 +58,10 @@ final class AnnotatedNewRule implements Rule
         }
 
         if ($resolution->classMismatch) {
+            if ($resolution->isFromLocalAssign) {
+                return [];
+            }
+
             return [
                 RuleErrorBuilder::message(\sprintf(
                     'Inline @var annotation specifies type %s, which is not compatible with instantiated class %s.',
@@ -68,16 +76,18 @@ final class AnnotatedNewRule implements Rule
 
         $errors = [];
 
-        foreach ($resolution->genericErrors as $genericError) {
-            $errors[] = RuleErrorBuilder::message($genericError['message'])
-                ->line($line)
-                ->identifier($genericError['identifier'])
-                ->build()
-            ;
+        if (! $resolution->isFromLocalAssign) {
+            foreach ($resolution->genericErrors as $genericError) {
+                $errors[] = RuleErrorBuilder::message($genericError['message'])
+                    ->line($line)
+                    ->identifier($genericError['identifier'])
+                    ->build()
+                ;
+            }
         }
 
         if (
-            $errors === []
+            $resolution->genericErrors === []
             && $resolution->boundTemplateTypeMap !== null
             && $resolution->originalConstructorVariant !== null
             && ! $node->isFirstClassCallable()

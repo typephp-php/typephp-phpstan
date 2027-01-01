@@ -36,7 +36,10 @@ final class AnnotatedNewResolver
             return null;
         }
 
+        $varNameAttr = $node->getAttribute(AnnotationAttributes::NEW_VAR_NAME);
+        $varName = \is_string($varNameAttr) ? $varNameAttr : '';
         $isChainOnly = $node->getAttribute(AnnotationAttributes::NEW_VAR_CHAIN_ONLY) === true;
+        $isFromLocalAssign = $node->getAttribute(AnnotationAttributes::NEW_VAR_FROM_LOCAL_ASSIGN) === true;
 
         if (! ($node->class instanceof Node\Name)) {
             return null;
@@ -48,7 +51,7 @@ final class AnnotatedNewResolver
         }
 
         $instantiatedClass = $this->reflectionProvider->getClass($className);
-        $rawVarType = $this->scopeTypeResolver->resolveUnnamedVarDoc($docText, $scope);
+        $rawVarType = $this->scopeTypeResolver->resolveVarDoc($docText, $scope, $varName);
         if ($rawVarType === null) {
             return null;
         }
@@ -65,6 +68,7 @@ final class AnnotatedNewResolver
                 unresolvableType: true,
                 classMismatch: false,
                 genericErrors: [],
+                isFromLocalAssign: $isFromLocalAssign,
             );
         }
 
@@ -86,6 +90,7 @@ final class AnnotatedNewResolver
                 unresolvableType: false,
                 classMismatch: true,
                 genericErrors: [],
+                isFromLocalAssign: $isFromLocalAssign,
             );
         }
 
@@ -138,6 +143,7 @@ final class AnnotatedNewResolver
             unresolvableType: false,
             classMismatch: false,
             genericErrors: $genericErrors,
+            isFromLocalAssign: $isFromLocalAssign,
         );
     }
 

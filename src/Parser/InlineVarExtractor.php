@@ -32,6 +32,15 @@ final class InlineVarExtractor
 
     public static function hasUnnamedVarTag(string $docText): bool
     {
+        return self::matchVarTag($docText, '') === '';
+    }
+
+    /**
+     * Returns `$targetVarName` if the docblock contains a `@var` tag for that variable,
+     * `''` if it contains an unnamed `@var` tag, or `null` if neither matches.
+     */
+    public static function matchVarTag(string $docText, string $targetVarName): ?string
+    {
         try {
             $normalized = preg_replace('/^\/\*\*(?=\S)/', '/** ', ltrim($docText)) ?? $docText;
             $normalized = preg_replace('/(?<=\S)\*\/$/', ' */', rtrim($normalized)) ?? $normalized;
@@ -39,18 +48,28 @@ final class InlineVarExtractor
             [$parser, $lexer] = self::getComponents();
             $phpDocNode = $parser->parse(new TokenIterator($lexer->tokenize($normalized)));
 
+            if ($targetVarName !== '') {
+                foreach (['@phpstan-var', '@psalm-var', '@var'] as $tagName) {
+                    foreach ($phpDocNode->getVarTagValues($tagName) as $tag) {
+                        if (ltrim($tag->variableName, '$') === $targetVarName) {
+                            return $targetVarName;
+                        }
+                    }
+                }
+            }
+
             foreach (['@phpstan-var', '@psalm-var', '@var'] as $tagName) {
                 foreach ($phpDocNode->getVarTagValues($tagName) as $tag) {
                     if ($tag->variableName === '') {
-                        return true;
+                        return '';
                     }
                 }
             }
         } catch (Throwable) {
-            return false;
+            return null;
         }
 
-        return false;
+        return null;
     }
 
     /**

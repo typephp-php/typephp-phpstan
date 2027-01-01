@@ -29,7 +29,12 @@ final class ScopeTypeResolver
 
     public function resolveUnnamedVarDoc(string $docText, Scope $scope): ?Type
     {
-        $contextKey = $this->buildContextKey($scope, $docText);
+        return $this->resolveVarDoc($docText, $scope, '');
+    }
+
+    public function resolveVarDoc(string $docText, Scope $scope, string $varName = ''): ?Type
+    {
+        $contextKey = $this->buildContextKey($scope, $varName . "\0" . $docText);
         if (\array_key_exists($contextKey, $this->docVarCache)) {
             return $this->docVarCache[$contextKey];
         }
@@ -50,6 +55,15 @@ final class ScopeTypeResolver
         }
 
         $varTags = $resolvedPhpDoc->getVarTags();
+
+        if ($varName !== '') {
+            if (isset($varTags[$varName])) {
+                return $this->docVarCache[$contextKey] = TemplateTypeSubstitutor::toArgument($varTags[$varName]->getType(), $scope);
+            }
+
+            return $this->docVarCache[$contextKey] = null;
+        }
+
         if (isset($varTags[0])) {
             return $this->docVarCache[$contextKey] = TemplateTypeSubstitutor::toArgument($varTags[0]->getType(), $scope);
         }
