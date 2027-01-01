@@ -68,3 +68,7 @@ $wildcardOptOut = pairWithDefault(1, 'ok');
 
 /** @template-bind <int> */
 combineSameType(1, 2, 3);
+
+/** @var Box<int> $validBox */
+$validBox = new Box();
+$validBox->add(42);
