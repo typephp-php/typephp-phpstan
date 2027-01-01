@@ -256,11 +256,14 @@ final class TemplateBindResolver
 
         // $finalVariant->getReturnType() already has $explicitMap substituted; only substitute
         // remaining wildcard/default templates and resolve callee-scoped templates to bounds.
-        $specializedReturnType = TypeUtils::resolveLateResolvableTypes(
-            TemplateTypeSubstitutor::resolveToBounds(
-                TemplateTypeSubstitutor::substitute($finalVariant->getReturnType(), $remainingResolvedMap, $declaredTemplateMap),
-                $declaredTemplateMap,
+        $specializedReturnType = TemplateTypeSubstitutor::toArgument(
+            TypeUtils::resolveLateResolvableTypes(
+                TemplateTypeSubstitutor::resolveToBounds(
+                    TemplateTypeSubstitutor::substitute($finalVariant->getReturnType(), $remainingResolvedMap, $declaredTemplateMap),
+                    $declaredTemplateMap,
+                ),
             ),
+            $scope,
         );
 
         if ($nullsafeCanBeNull) {
