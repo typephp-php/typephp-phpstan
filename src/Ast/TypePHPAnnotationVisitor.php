@@ -72,6 +72,25 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         }
 
         if (
+            $this->annotatedNew
+            && (
+                $node instanceof Node\Expr\MethodCall
+                || $node instanceof Node\Expr\NullsafeMethodCall
+                || $node instanceof Node\Expr\PropertyFetch
+                || $node instanceof Node\Expr\NullsafePropertyFetch
+                || $node instanceof Node\Expr\ArrayDimFetch
+            )
+        ) {
+            $doc = $this->findUnnamedVarDoc($node);
+            if ($doc !== null) {
+                $rootNew = $this->findChainedRootNew($node);
+                if ($rootNew !== null) {
+                    $this->attachNewVarDoc($rootNew, $doc, chainOnly: true);
+                }
+            }
+        }
+
+        if (
             $node instanceof Node\Expr\FuncCall
             || $node instanceof Node\Expr\MethodCall
             || $node instanceof Node\Expr\NullsafeMethodCall

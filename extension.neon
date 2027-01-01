@@ -3,6 +3,7 @@ parameters:
         annotatedNew: true
         templateBind: true
         singleArgKeyValueShorthand: true
+        allowReturnOnlyTemplates: true
         respectTypePhpIgnore: false
 
 parametersSchema:
@@ -10,6 +11,7 @@ parametersSchema:
         annotatedNew: bool()
         templateBind: bool()
         singleArgKeyValueShorthand: bool()
+        allowReturnOnlyTemplates: bool()
         respectTypePhpIgnore: bool()
     ])
 
@@ -57,6 +59,7 @@ services:
         arguments:
             annotatedNew: %typephp.annotatedNew%
             templateBind: %typephp.templateBind%
+            allowReturnOnlyTemplates: %typephp.allowReturnOnlyTemplates%
 
 conditionalTags:
     TypePHP\PHPStan\PhpDoc\SingleArgKeyValueTypeNodeResolverExtension:

@@ -197,15 +197,16 @@ final class AnnotatedNewResolver
         $activeList = $matchedClassReflection->typeMapToList($activeMap);
 
         if ($matchedClassReflection->getName() === $instantiatedName) {
+            $specializedReflection = $instantiatedClass->withTypes($activeList);
             if ($isNewStatic) {
                 return [
-                    new StaticType($instantiatedClass->withTypes($activeList)),
+                    new StaticType($specializedReflection),
                     $activeMap,
                 ];
             }
 
             return [
-                new GenericObjectType($instantiatedName, $activeList, null, $instantiatedClass),
+                new GenericObjectType($instantiatedName, $activeList, null, $specializedReflection),
                 $activeMap,
             ];
         }
@@ -227,10 +228,11 @@ final class AnnotatedNewResolver
                         static fn (string $name, Type $type): Type => $inferred->getType($name) ?? TemplateTypeSubstitutor::resolveToBounds($type),
                     );
                     $resolvedList = $instantiatedClass->typeMapToList($resolvedMap);
-                    $concrete = new GenericObjectType($instantiatedName, $resolvedList, null, $instantiatedClass);
+                    $specializedReflection = $instantiatedClass->withTypes($resolvedList);
+                    $concrete = new GenericObjectType($instantiatedName, $resolvedList, null, $specializedReflection);
 
                     return [
-                        $isNewStatic ? new StaticType($instantiatedClass->withTypes($resolvedList)) : $concrete,
+                        $isNewStatic ? new StaticType($specializedReflection) : $concrete,
                         $resolvedMap,
                     ];
                 }

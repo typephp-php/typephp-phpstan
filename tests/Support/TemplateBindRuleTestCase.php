@@ -24,7 +24,7 @@ abstract class TemplateBindRuleTestCase extends RuleTestCase
     public static function getAdditionalConfigFiles(): array
     {
         return [
-            __DIR__ . '/../phpstan-tests.neon',
+            __DIR__ . '/../../extension.neon',
         ];
     }
 }

@@ -28,7 +28,7 @@ it('reports class mismatch, bound violations, and invalid constructor arguments 
             FixtureLineLocator::lineOf($fixture, 'shorthand-bound-violation'),
         ],
         [
-            'Parameter #1 $entries of class TypePHP\PHPStan\Tests\Fixtures\Rule\AnnotatedNew\AnimalMap constructor expects array<int|string, TypePHP\PHPStan\Tests\Fixtures\Rule\AnnotatedNew\Dog>, array{a: TypePHP\PHPStan\Tests\Fixtures\Rule\AnnotatedNew\Animal} given.',
+            'Parameter #1 $entries of class TypePHP\PHPStan\Tests\Fixtures\Rule\AnnotatedNew\AnimalMap constructor expects array<int|string, TypePHP\PHPStan\Tests\Fixtures\Rule\AnnotatedNew\Dog>, array<string, TypePHP\PHPStan\Tests\Fixtures\Rule\AnnotatedNew\Animal> given.',
             FixtureLineLocator::lineOf($fixture, 'shorthand-ctor-arg-mismatch'),
         ],
     ]);

@@ -19,6 +19,7 @@ final class TypePHPIgnoreErrorExtension implements IgnoreErrorExtension
         private readonly TemplateBindResolver $templateBindResolver,
         private readonly bool $annotatedNew = true,
         private readonly bool $templateBind = true,
+        private readonly bool $allowReturnOnlyTemplates = true,
     ) {
     }
 
@@ -27,6 +28,16 @@ final class TypePHPIgnoreErrorExtension implements IgnoreErrorExtension
         $identifier = $error->getIdentifier();
         if ($identifier === null) {
             return false;
+        }
+
+        // 0. Allow return-only @template declarations (e.g. `Box::empty()`, `emptyList()`)
+        //    since callers can bind them explicitly with @template-bind <...>.
+        if (
+            $this->templateBind
+            && $this->allowReturnOnlyTemplates
+            && ($identifier === 'method.templateTypeNotInParameter' || $identifier === 'function.templateTypeNotInParameter')
+        ) {
+            return true;
         }
 
         // 1. Suppress misplaced/unnamed @var errors on statements consumed by an inline generic `new`

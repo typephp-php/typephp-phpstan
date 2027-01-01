@@ -84,7 +84,7 @@ function testTemplateBind(?Box $nullableBox): void
 
     /** @template-bind <int|string, *> */
     $paired = pair(1, 'hello');
-    assertType('array{int|string, string}', $paired);
+    assertType("array{int|string, 'hello'}", $paired);
 
     /** @template-bind <string> */
     $empty = Box::empty();

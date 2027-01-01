@@ -21,7 +21,11 @@
     "autoload-dev": {
         "psr-4": {
             "TypePHP\\PHPStan\\Tests\\": "tests/"
-        }
+        },
+        "classmap": [
+            "tests/Fixtures/Type",
+            "tests/Fixtures/Rule"
+        ]
     },
     "extra": {
         "phpstan": {
