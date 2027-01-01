@@ -1,6 +1,22 @@
-# TypePHP PHPStan Extension
+<h1 align="center">TypePHP PHPStan Extension</h1>
 
-A standalone PHPStan 2.x extension providing static enforcement parity with [TypePHP](https://github.com/typephp/typephp) for:
+<p align="center">
+  <b>Static enforcement parity with TypePHP for PHPStan 2.x.<br>
+  No runtime dependency on <code>typephp/typephp</code>. Built strictly on PHPStan's <code>@api</code> extension points.</b>
+</p>
+
+<p align="center">
+	<a href="https://github.com/typephp/typephp-phpstan/actions"><img src="https://github.com/typephp/typephp-phpstan/actions/workflows/ci.yml/badge.svg" alt="Build Status"></a>
+	<a href="https://packagist.org/packages/typephp/phpstan"><img src="https://img.shields.io/packagist/v/typephp/phpstan.svg?style=flat&color=blue" alt="Latest Stable Version"></a>
+	<a href="https://packagist.org/packages/typephp/phpstan"><img src="https://img.shields.io/packagist/dt/typephp/phpstan.svg?style=flat&color=green" alt="Total Downloads"></a>
+	<a href="https://choosealicense.com/licenses/mit/"><img src="https://img.shields.io/packagist/l/typephp/phpstan.svg?style=flat" alt="License"></a>
+	<a href="https://packagist.org/packages/typephp/phpstan"><img src="https://img.shields.io/packagist/php-v/typephp/phpstan.svg?style=flat" alt="PHP Version"></a>
+	<a href="https://phpstan.org/"><img src="https://img.shields.io/badge/PHPStan-Level%20MAX-brightgreen.svg?style=flat" alt="PHPStan Level MAX"></a>
+</p>
+
+---
+
+A standalone PHPStan 2.x extension providing static enforcement parity with [TypePHP](https://github.com/typephp-php/typephp) for:
 
 - **Direct `@var` on generic `new` instantiations** (unassigned, inline, chained, and local assignment constructor checking)
 - **`@template-bind <...>` annotations** on calls (with `*` wildcards, locked omitted defaults, and upper/F-bound checks)
