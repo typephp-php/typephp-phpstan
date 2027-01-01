@@ -13,7 +13,7 @@ All checks are built strictly on PHPStan's `@api` extension points (`richParserN
 ## Requirements
 
 - **PHP** `^8.1`
-- **PHPStan** `^2.1.7`
+- **PHPStan** `^2.4.0`
 
 This package has **no runtime dependency** on `typephp/typephp`.
 
