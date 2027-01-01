@@ -18,11 +18,15 @@ use PHPStan\Type\ArrayType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\GeneralizePrecision;
 use PHPStan\Type\Generic\GenericClassStringType;
+use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\IntegerType;
+use PHPStan\Type\IntersectionType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
+use PHPStan\Type\ObjectType;
+use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
@@ -142,7 +146,9 @@ final class StrictTemplateInferenceRule implements Rule
                     continue;
                 }
 
-                $generalized = $inferredType->generalize(GeneralizePrecision::lessSpecific());
+                $generalized = $this->stripExactClassFlavor(
+                    $inferredType->generalize(GeneralizePrecision::lessSpecific()),
+                );
                 if ($this->isOpaqueInferenceType($generalized)) {
                     continue;
                 }
@@ -589,7 +595,7 @@ final class StrictTemplateInferenceRule implements Rule
 
         $constantArrays = $rawType->getConstantArrays();
         if (\count($constantArrays) === 1 && $rawType->isConstantArray()->yes()) {
-            return $constantArrays[0]->getValueTypes();
+            return array_values($constantArrays[0]->getValueTypes());
         }
 
         return [$rawType->getIterableValueType()];
@@ -611,7 +617,48 @@ final class StrictTemplateInferenceRule implements Rule
             return new ArrayType(new MixedType(), new MixedType());
         }
 
-        return $type->generalize(GeneralizePrecision::lessSpecific());
+        return $this->stripExactClassFlavor($type->generalize(GeneralizePrecision::lessSpecific()));
+    }
+
+    /**
+     * Drops PHPStan 2.4+'s `asFinal()` ("exact class") flavor attached to `new Foo()` expressions
+     * so inferring `T` from `new Animal()` yields normal `Animal` (accepting `Dog` subclasses).
+     */
+    private function stripExactClassFlavor(Type $type): Type
+    {
+        return TypeTraverser::map($type, static function (Type $current, callable $traverse): Type {
+            if ($current instanceof TemplateType) {
+                return $current;
+            }
+
+            if ($current instanceof StaticType || $current instanceof IntersectionType) {
+                return $traverse($current);
+            }
+
+            $refs = $current->getObjectClassReflections();
+            if (\count($refs) === 1 && $current->getObjectClassNames() === [$refs[0]->getName()]) {
+                $ref = $refs[0];
+                if ($ref->getName() === \Closure::class || $current->getEnumCases() !== []) {
+                    return $traverse($current);
+                }
+
+                $activeMap = $ref->getActiveTemplateTypeMap();
+                if ($activeMap->count() > 0) {
+                    $mappedArgs = [];
+                    foreach ($ref->typeMapToList($activeMap) as $arg) {
+                        $mappedArgs[] = $traverse($arg);
+                    }
+
+                    return new GenericObjectType($ref->getName(), $mappedArgs);
+                }
+
+                if (! $ref->isGeneric()) {
+                    return new ObjectType($ref->getName());
+                }
+            }
+
+            return $traverse($current);
+        });
     }
 
     private function isOpaqueInferenceType(Type $type): bool
