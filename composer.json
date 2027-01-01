@@ -12,7 +12,7 @@
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0",
         "laravel/pint": "^1.0",
-        "typephp/typephp": "^0.16"
+        "typephp/typephp": "^0.16.6"
     },
     "conflict": {
         "nikic/php-parser": "<5.9.0"
