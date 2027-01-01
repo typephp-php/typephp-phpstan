@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind;
 
-/** @template T */
+/**
+ * @template T
+ */
 interface Comparable
 {
-    /** @param T $other */
+    /**
+     * @param T $other
+     */
     public function compareTo(mixed $other): int;
 }
 
-/** @implements Comparable<Score> */
+/**
+ * @implements Comparable<Score>
+ */
 final class Score implements Comparable
 {
     public function compareTo(mixed $other): int
@@ -20,7 +26,9 @@ final class Score implements Comparable
     }
 }
 
-/** @implements Comparable<Score> */
+/**
+ * @implements Comparable<Score>
+ */
 final class BadComparable implements Comparable
 {
     public function compareTo(mixed $other): int
@@ -31,8 +39,10 @@ final class BadComparable implements Comparable
 
 /**
  * @template T of Comparable<T>
+ *
  * @param T $a
  * @param T $b
+ *
  * @return T
  */
 function maxComparable(Comparable $a, Comparable $b): Comparable
@@ -42,7 +52,9 @@ function maxComparable(Comparable $a, Comparable $b): Comparable
 
 /**
  * @template T
+ *
  * @param T $value
+ *
  * @return T
  */
 function identity(mixed $value): mixed
@@ -53,8 +65,10 @@ function identity(mixed $value): mixed
 /**
  * @template TFirst
  * @template TSecond
+ *
  * @param TFirst|null $first
  * @param TSecond|null $second
+ *
  * @return array{0: TFirst|null, 1: TSecond|null}
  */
 function namedOptional(mixed $first = null, mixed $second = null): array
@@ -64,7 +78,9 @@ function namedOptional(mixed $first = null, mixed $second = null): array
 
 /**
  * @template T
+ *
  * @param T ...$items
+ *
  * @return list<T>
  */
 function collectAll(mixed ...$items): array
@@ -83,7 +99,9 @@ final class GenericInvoker
 {
     /**
      * @template T
+     *
      * @param T $value
+     *
      * @return T
      */
     public function __invoke(mixed $value): mixed
@@ -95,9 +113,11 @@ final class GenericInvoker
 trait TraitCallee
 {
     /**
-     * @template T of object
-     * @param class-string<T> $class
-     * @return class-string<T>
+     * @template TTarget of object
+     *
+     * @param class-string<TTarget> $class
+     *
+     * @return class-string<TTarget>
      */
     public function acceptClass(string $class): string
     {
@@ -107,6 +127,7 @@ trait TraitCallee
 
 /**
  * @template T
+ *
  * @phpstan-import-type Payload from AliasSource
  */
 final class Caller

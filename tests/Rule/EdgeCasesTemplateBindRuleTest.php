@@ -14,10 +14,12 @@ it('enforces imported aliases, enclosing templates, F-bounds, named/variadic arg
         [
             'Parameter #1 $value of function TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\identity() expects array{id: int<1, max>, name: non-empty-string}, array{id: 0, name: \'Ada\'} given.',
             FixtureLineLocator::lineOf($fixture, 'imported-alias-arg'),
+            'Offset \'id\' (int<1, max>) does not accept type 0.',
         ],
         [
-            'Parameter #1 $value of function TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\identity() expects T of TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\Caller, string given.',
+            'Parameter #1 $value of function TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\identity() expects T, string given.',
             FixtureLineLocator::lineOf($fixture, 'enclosing-template-arg'),
+            'Type string is not always the same as T. It breaks the contract for some argument types, typically subtypes.',
         ],
         [
             'Type TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\BadComparable in @template-bind does not satisfy upper bound TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\Comparable<TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\BadComparable> of template T in function TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\maxComparable().',
@@ -36,7 +38,7 @@ it('enforces imported aliases, enclosing templates, F-bounds, named/variadic arg
             FixtureLineLocator::lineOf($fixture, 'variadic-unpacked-mismatch'),
         ],
         [
-            'Parameter #1 of callable callable<U>(U): U expects int, string given.',
+            'Parameter #1 of callable callable expects int, string given.',
             FixtureLineLocator::lineOf($fixture, 'generic-closure-mismatch'),
         ],
         [
@@ -44,7 +46,7 @@ it('enforces imported aliases, enclosing templates, F-bounds, named/variadic arg
             FixtureLineLocator::lineOf($fixture, 'invokable-mismatch'),
         ],
         [
-            'Parameter #1 $class of method TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\Caller::acceptClass() expects class-string<TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\Score>, \'TypePHP\\\\PHPStan\\\\Tests\\\\Fixtures\\\\Rule\\\\EdgeCasesBind\\\\BadComparable\' given.',
+            'Parameter #1 $class of method TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\Caller<T>::acceptClass() expects class-string<TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\Score>, string given.',
             FixtureLineLocator::lineOf($fixture, 'trait-class-string-mismatch'),
         ],
         [

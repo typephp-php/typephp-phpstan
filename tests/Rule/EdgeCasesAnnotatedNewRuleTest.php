@@ -16,8 +16,9 @@ it('enforces aliases, enclosing templates, F-bounds, unpacked variadics, non-gen
             FixtureLineLocator::lineOf($fixture, 'alias-arg-violation'),
         ],
         [
-            'Parameter #1 $items of class TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesNew\VariadicBox constructor expects T of TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesNew\Owner, string given.',
+            'Parameter #1 $items of class TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesNew\VariadicBox constructor expects T, string given.',
             FixtureLineLocator::lineOf($fixture, 'enclosing-template-arg'),
+            'Type string is not always the same as T. It breaks the contract for some argument types, typically subtypes.',
         ],
         [
             'Type TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesNew\BadComparable in inline @var TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesNew\SortedBox<TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesNew\BadComparable> is not subtype of template type T of TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesNew\Comparable<TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesNew\BadComparable> in class TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesNew\SortedBox.',

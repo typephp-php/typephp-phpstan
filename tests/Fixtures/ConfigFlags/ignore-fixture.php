@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace TypePHP\PHPStan\Tests\Fixtures\ConfigFlags\IgnoreFixture;
 
-/** @template T */
+/**
+ * @template T
+ */
 final class Box
 {
-    /** @param T $value */
+    /**
+     * @param T $value
+     */
     public function __construct(public mixed $value)
     {
     }
@@ -15,7 +19,9 @@ final class Box
 
 /**
  * @template T
+ *
  * @param T $value
+ *
  * @return T
  */
 function identity(mixed $value): mixed
@@ -34,7 +40,9 @@ function testIgnored(): void
 
     /**
      * @typephp-ignore
+     *
      * @template-bind <int>
      */
-    identity('ignored');
+    $ignored = identity('ignored');
+    consume($ignored);
 }

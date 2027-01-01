@@ -56,7 +56,8 @@ final class TemplateBindRule implements Rule
             $errors[] = RuleErrorBuilder::message($error['message'])
                 ->line($line)
                 ->identifier($error['identifier'])
-                ->build();
+                ->build()
+            ;
         }
 
         if (

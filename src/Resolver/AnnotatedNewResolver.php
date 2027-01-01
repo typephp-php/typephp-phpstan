@@ -32,7 +32,7 @@ final class AnnotatedNewResolver
     public function resolve(Node\Expr\New_ $node, Scope $scope): ?AnnotatedNewResolution
     {
         $docText = $node->getAttribute(AnnotationAttributes::NEW_VAR_DOC);
-        if (! is_string($docText) || $docText === '') {
+        if (! \is_string($docText) || $docText === '') {
             return null;
         }
 
@@ -89,7 +89,7 @@ final class AnnotatedNewResolver
             );
         }
 
-        if (count($candidates) !== 1) {
+        if (\count($candidates) !== 1) {
             return null;
         }
 
@@ -157,6 +157,7 @@ final class AnnotatedNewResolver
                 $refName = $ref->getName();
                 if ($instantiatedClass->getName() === $refName) {
                     $bestMatch = $ref;
+
                     break;
                 }
 
@@ -236,19 +237,19 @@ final class AnnotatedNewResolver
         $className = $classReflection->getDisplayName(false);
         $declaredMap = $classReflection->getTemplateTypeMap();
         $declaredTemplates = array_values($declaredMap->getTypes());
-        $declaredCount = count($declaredTemplates);
+        $declaredCount = \count($declaredTemplates);
 
         $activeMap = $classReflection->getActiveTemplateTypeMap();
         $activeTypes = $classReflection->typeMapToList($activeMap);
         $phpDocNode = $matchedType->toPhpDocNode();
         $providedCount = $phpDocNode instanceof GenericTypeNode
-            ? count($phpDocNode->genericTypes)
-            : count($activeTypes);
+            ? \count($phpDocNode->genericTypes)
+            : \count($activeTypes);
 
         if ($declaredCount === 0) {
             $errors[] = [
                 'identifier' => 'typephp.annotatedNew.notGeneric',
-                'message' => sprintf(
+                'message' => \sprintf(
                     'Inline @var specifies generic type %s, but %s %s is not generic.',
                     $matchedType->describe(VerbosityLevel::typeOnly()),
                     $classReflection->isInterface() ? 'interface' : 'class',
@@ -274,14 +275,14 @@ final class AnnotatedNewResolver
 
             $errors[] = [
                 'identifier' => 'typephp.annotatedNew.templateCount',
-                'message' => sprintf(
+                'message' => \sprintf(
                     'Generic type %s in inline @var specifies %d template %s, but %s %s expects %s (%s).',
                     $matchedType->describe(VerbosityLevel::typeOnly()),
                     $providedCount,
                     $providedCount === 1 ? 'type' : 'types',
                     $classReflection->isInterface() ? 'interface' : 'class',
                     $className,
-                    $requiredCount === $declaredCount ? (string) $declaredCount : sprintf('%d-%d', $requiredCount, $declaredCount),
+                    $requiredCount === $declaredCount ? (string) $declaredCount : \sprintf('%d-%d', $requiredCount, $declaredCount),
                     implode(', ', $templateNames),
                 ),
             ];
@@ -306,7 +307,7 @@ final class AnnotatedNewResolver
             if ($argType instanceof ErrorType) {
                 $errors[] = [
                     'identifier' => 'typephp.annotatedNew.unresolvableType',
-                    'message' => sprintf(
+                    'message' => \sprintf(
                         'Inline @var template argument #%d for template %s of %s could not be resolved.',
                         $index + 1,
                         $template->getName(),
@@ -321,7 +322,7 @@ final class AnnotatedNewResolver
                 if (! $this->reflectionProvider->hasClass($referencedClass)) {
                     $errors[] = [
                         'identifier' => 'typephp.annotatedNew.unknownClass',
-                        'message' => sprintf(
+                        'message' => \sprintf(
                             'Inline @var references unknown class %s.',
                             $referencedClass,
                         ),
@@ -341,7 +342,7 @@ final class AnnotatedNewResolver
                 $verbosity = VerbosityLevel::getRecommendedLevelByType($resolvedBound, $argType);
                 $errors[] = [
                     'identifier' => 'typephp.annotatedNew.templateBound',
-                    'message' => sprintf(
+                    'message' => \sprintf(
                         'Type %s in inline @var %s is not subtype of template type %s of %s in %s %s.',
                         $argType->describe($verbosity),
                         $matchedType->describe(VerbosityLevel::typeOnly()),
@@ -363,11 +364,11 @@ final class AnnotatedNewResolver
      */
     private function pickOriginalVariant(array $variants, array $args): ParametersAcceptor
     {
-        if (count($variants) === 1) {
+        if (\count($variants) === 1) {
             return $variants[0];
         }
 
-        $argCount = count($args);
+        $argCount = \count($args);
         foreach ($variants as $variant) {
             $params = $variant->getParameters();
             $min = 0;
@@ -376,7 +377,7 @@ final class AnnotatedNewResolver
                     $min++;
                 }
             }
-            $max = $variant->isVariadic() ? PHP_INT_MAX : count($params);
+            $max = $variant->isVariadic() ? PHP_INT_MAX : \count($params);
             if ($argCount >= $min && $argCount <= $max) {
                 return $variant;
             }

@@ -43,7 +43,7 @@ final class AnnotatedNewRule implements Rule
 
         if ($resolution->unresolvableType) {
             return [
-                RuleErrorBuilder::message(sprintf(
+                RuleErrorBuilder::message(\sprintf(
                     'Inline @var annotation on instantiation of class %s could not be resolved.',
                     $className,
                 ))
@@ -55,7 +55,7 @@ final class AnnotatedNewRule implements Rule
 
         if ($resolution->classMismatch) {
             return [
-                RuleErrorBuilder::message(sprintf(
+                RuleErrorBuilder::message(\sprintf(
                     'Inline @var annotation specifies type %s, which is not compatible with instantiated class %s.',
                     $resolution->rawVarType->describe(VerbosityLevel::typeOnly()),
                     $className,
@@ -72,7 +72,8 @@ final class AnnotatedNewRule implements Rule
             $errors[] = RuleErrorBuilder::message($genericError['message'])
                 ->line($line)
                 ->identifier($genericError['identifier'])
-                ->build();
+                ->build()
+            ;
         }
 
         if (
@@ -87,7 +88,7 @@ final class AnnotatedNewRule implements Rule
                 $resolution->boundTemplateTypeMap->getTypes(),
                 $node->getArgs(),
                 $scope,
-                sprintf('class %s constructor', $className),
+                \sprintf('class %s constructor', $className),
                 'typephp.annotatedNew.argument',
                 $resolution->declaredTemplateTypeMap,
                 $line,

@@ -11,12 +11,16 @@ use function PHPStan\Testing\assertType;
  */
 class FluentBox
 {
-    /** @param T|null $value */
+    /**
+     * @param T|null $value
+     */
     final public function __construct(private mixed $value = null)
     {
     }
 
-    /** @return T|null */
+    /**
+     * @return T|null
+     */
     public function get(): mixed
     {
         return $this->value;
@@ -24,7 +28,9 @@ class FluentBox
 
     /**
      * @template U
+     *
      * @param U $fallback
+     *
      * @return T|U
      */
     public function getOr(mixed $fallback): mixed
@@ -34,6 +40,7 @@ class FluentBox
 
     /**
      * @template U
+     *
      * @return static<U>
      */
     public static function create(): static
@@ -45,20 +52,27 @@ class FluentBox
 
 /**
  * @template T
+ *
  * @extends FluentBox<T>
  */
 final class SubFluentBox extends FluentBox
 {
 }
 
-/** @template T */
+/**
+ * @template T
+ */
 interface Comparable
 {
-    /** @param T $other */
+    /**
+     * @param T $other
+     */
     public function compareTo(mixed $other): int;
 }
 
-/** @implements Comparable<Score> */
+/**
+ * @implements Comparable<Score>
+ */
 final class Score implements Comparable
 {
     public function compareTo(mixed $other): int
@@ -69,8 +83,10 @@ final class Score implements Comparable
 
 /**
  * @template T of Comparable<T>
+ *
  * @param T $a
  * @param T $b
+ *
  * @return T
  */
 function maxComparable(Comparable $a, Comparable $b): Comparable
@@ -80,7 +96,9 @@ function maxComparable(Comparable $a, Comparable $b): Comparable
 
 /**
  * @template T
+ *
  * @param T $value
+ *
  * @return T
  */
 function identity(mixed $value): mixed
@@ -90,7 +108,9 @@ function identity(mixed $value): mixed
 
 /**
  * @template T
+ *
  * @param T ...$items
+ *
  * @return list<T>
  */
 function collectAll(mixed ...$items): array
@@ -101,8 +121,10 @@ function collectAll(mixed ...$items): array
 /**
  * @template TFirst
  * @template TSecond
+ *
  * @param TFirst $first
  * @param TSecond $second
+ *
  * @return array{first: TFirst, second: TSecond}
  */
 function namedPair(mixed $first, mixed $second): array
@@ -123,17 +145,21 @@ final class AliasSource
 trait BoxHelperTrait
 {
     /**
-     * @template T of object
-     * @param class-string<T> $class
-     * @return FluentBox<T>
+     * @template TObject of object
+     *
+     * @param class-string<TObject> $class
+     *
+     * @return FluentBox<TObject>
      */
     public function boxForClass(string $class): FluentBox
     {
-        /** @var FluentBox<T> */
+        /** @var FluentBox<TObject> */
         return new FluentBox();
     }
 
-    /** @return FluentBox<TraitTag> */
+    /**
+     * @return FluentBox<TraitTag>
+     */
     public function taggedBox(): FluentBox
     {
         $box = /** @var FluentBox<TraitTag> */ new FluentBox('tag');
@@ -145,7 +171,9 @@ trait BoxHelperTrait
 
 /**
  * @template T
+ *
  * @phpstan-type LocalId positive-int
+ *
  * @phpstan-import-type SharedPayload from AliasSource
  */
 final class GenericContainer
@@ -161,19 +189,20 @@ final class GenericContainer
     {
         /** @var FluentBox<T> */
         $box = new FluentBox($item);
-        assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<T of TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\GenericContainer>', $box);
+        assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<T (class TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\GenericContainer, argument)>', $box);
 
         /** @template-bind <T> */
         $sameName = identity($item);
-        assertType('T of TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\GenericContainer', $sameName);
+        assertType('T (class TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\GenericContainer, argument)', $sameName);
 
         /** @template-bind <T> */
         $fromFactory = FluentBox::create();
-        assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<T of TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\GenericContainer>', $fromFactory);
+        assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<T (class TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\GenericContainer, argument)>', $fromFactory);
     }
 
     /**
      * @template U
+     *
      * @param U $other
      */
     public function testLocalAndImportedAliases(mixed $other): void
@@ -187,7 +216,7 @@ final class GenericContainer
 
         $unionBox = /** @var FluentBox<T|U> */ new FluentBox($other);
         assertType(
-            'TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<T of TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\GenericContainer|U (method TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\GenericContainer::testLocalAndImportedAliases(), argument)>',
+            'TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<T (class TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\GenericContainer, argument)|U (method TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\GenericContainer::testLocalAndImportedAliases(), argument)>',
             $unionBox,
         );
     }
@@ -197,7 +226,9 @@ final class GenericInvoker
 {
     /**
      * @template T
+     *
      * @param T $value
+     *
      * @return FluentBox<T>
      */
     public function __invoke(mixed $value): FluentBox

@@ -51,12 +51,12 @@ final class ScopeTypeResolver
 
         $varTags = $resolvedPhpDoc->getVarTags();
         if (isset($varTags[0])) {
-            return $this->docVarCache[$contextKey] = $varTags[0]->getType();
+            return $this->docVarCache[$contextKey] = TemplateTypeSubstitutor::toArgument($varTags[0]->getType(), $scope);
         }
 
         foreach ($varTags as $key => $varTag) {
             if (\is_int($key) || $key === '') {
-                return $this->docVarCache[$contextKey] = $varTag->getType();
+                return $this->docVarCache[$contextKey] = TemplateTypeSubstitutor::toArgument($varTag->getType(), $scope);
             }
         }
 

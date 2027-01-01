@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TypePHP\PHPStan\Resolver;
 
+use PHPStan\Analyser\Scope;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\MixedType;
@@ -15,6 +16,42 @@ use PHPStan\Type\TypeTraverser;
  */
 final class TemplateTypeSubstitutor
 {
+    /**
+     * Converts enclosing class/trait/function template types resolved from a docblock into
+     * opaque `argument`-strategy TemplateTypes (without altering nested callable templates).
+     */
+    public static function toArgument(Type $type, Scope $scope): Type
+    {
+        $enclosingClass = $scope->isInClass() ? $scope->getClassReflection()->getName() : null;
+        $enclosingTrait = $scope->isInTrait() ? $scope->getTraitReflection()->getName() : null;
+        $enclosingFunction = $scope->getFunction()?->getName();
+
+        if ($enclosingClass === null && $enclosingTrait === null && $enclosingFunction === null) {
+            return $type;
+        }
+
+        return TypeTraverser::map($type, static function (Type $current, callable $traverse) use ($enclosingClass, $enclosingTrait, $enclosingFunction): Type {
+            if ($current instanceof TemplateType) {
+                $tScope = $current->getScope();
+                $tClass = $tScope->getClassName();
+                $tFunc = $tScope->getFunctionName();
+
+                $matchesClassOrTrait = $tClass !== null
+                    && ($tClass === $enclosingClass || $tClass === $enclosingTrait)
+                    && ($tFunc === null || $tFunc === $enclosingFunction);
+                $matchesFunction = $tClass === null
+                    && $enclosingFunction !== null
+                    && $tFunc === $enclosingFunction;
+
+                if ($matchesClassOrTrait || $matchesFunction) {
+                    return $current->toArgument();
+                }
+            }
+
+            return $traverse($current);
+        });
+    }
+
     public static function substitute(
         Type $type,
         TemplateTypeMap $map,
@@ -59,6 +96,7 @@ final class TemplateTypeSubstitutor
                 }
 
                 $visited[$key] = true;
+
                 try {
                     return $traverse($current->getDefault() ?? $current->getBound());
                 } finally {

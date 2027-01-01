@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesNew;
 
-/** @template T */
+/**
+ * @template T
+ */
 interface Comparable
 {
-    /** @param T $other */
+    /**
+     * @param T $other
+     */
     public function compareTo(mixed $other): int;
 }
 
-/** @implements Comparable<Score> */
+/**
+ * @implements Comparable<Score>
+ */
 final class Score implements Comparable
 {
     public function compareTo(mixed $other): int
@@ -20,7 +26,9 @@ final class Score implements Comparable
     }
 }
 
-/** @implements Comparable<Score> */
+/**
+ * @implements Comparable<Score>
+ */
 final class BadComparable implements Comparable
 {
     public function compareTo(mixed $other): int
@@ -29,19 +37,27 @@ final class BadComparable implements Comparable
     }
 }
 
-/** @template T of Comparable<T> */
+/**
+ * @template T of Comparable<T>
+ */
 final class SortedBox
 {
-    /** @param T|null $item */
+    /**
+     * @param T|null $item
+     */
     public function __construct(public ?Comparable $item = null)
     {
     }
 }
 
-/** @template T */
+/**
+ * @template T
+ */
 final class VariadicBox
 {
-    /** @param T ...$items */
+    /**
+     * @param T ...$items
+     */
     public function __construct(mixed ...$items)
     {
     }
@@ -53,6 +69,7 @@ final class NonGeneric
 
 /**
  * @template T
+ *
  * @phpstan-type PosInt positive-int
  */
 final class Owner
