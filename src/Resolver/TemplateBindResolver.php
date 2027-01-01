@@ -39,7 +39,7 @@ final class TemplateBindResolver
         }
 
         $docText = $node->getAttribute(AnnotationAttributes::TEMPLATE_BIND_DOC);
-        if (! \is_string($docText) || $docText === '') {
+        if (! is_string($docText) || $docText === '') {
             return null;
         }
 
@@ -53,6 +53,7 @@ final class TemplateBindResolver
                 parsed: $parsed,
                 calleeLabel: 'callable',
                 originalVariant: null,
+                declaredTemplateTypeMap: null,
                 explicitBoundTypes: [],
                 mergedTemplateTypeMap: null,
                 specializedReturnType: null,
@@ -84,6 +85,7 @@ final class TemplateBindResolver
         $declaredTypes = $declaredTemplateMap->getTypes();
 
         if ($declaredTypes === [] && $fallbackClassTemplates !== null && $fallbackClassTemplates->count() > 0) {
+            $declaredTemplateMap = $fallbackClassTemplates;
             $declaredTypes = $fallbackClassTemplates->getTypes();
         }
 
@@ -99,12 +101,13 @@ final class TemplateBindResolver
                 parsed: $parsed,
                 calleeLabel: $calleeLabel,
                 originalVariant: $originalVariant,
+                declaredTemplateTypeMap: null,
                 explicitBoundTypes: [],
                 mergedTemplateTypeMap: null,
                 specializedReturnType: null,
                 errors: [[
                     'identifier' => 'typephp.templateBind.notGeneric',
-                    'message' => \sprintf(
+                    'message' => sprintf(
                         'Tag %s cannot be applied to %s because it declares no @template parameters.',
                         $parsed->tagName,
                         $calleeLabel,
@@ -114,13 +117,13 @@ final class TemplateBindResolver
         }
 
         $errors = [];
-        $providedCount = \count($parsed->args);
-        $declaredCount = \count($declaredTemplateList);
+        $providedCount = count($parsed->args);
+        $declaredCount = count($declaredTemplateList);
 
         if ($providedCount > $declaredCount) {
             $errors[] = [
                 'identifier' => 'typephp.templateBind.tooManyTypes',
-                'message' => \sprintf(
+                'message' => sprintf(
                     'Tag %s specifies %d type arguments for %s, but only %d @template %s declared.',
                     $parsed->tagName,
                     $providedCount,
@@ -137,14 +140,14 @@ final class TemplateBindResolver
         $remainingTemplates = [];
 
         foreach ($declaredTemplateList as $index => [$templateName, $templateType]) {
-            if (\array_key_exists($index, $parsed->args) && $parsed->args[$index] !== null) {
+            if (array_key_exists($index, $parsed->args) && $parsed->args[$index] !== null) {
                 $rawArg = $parsed->args[$index];
                 $resolvedArgType = $this->scopeTypeResolver->resolveTypeString($rawArg, $scope);
 
                 if ($resolvedArgType instanceof ErrorType) {
                     $errors[] = [
                         'identifier' => 'typephp.templateBind.unresolvableType',
-                        'message' => \sprintf(
+                        'message' => sprintf(
                             'Type argument #%d (%s) in %s for template %s of %s could not be resolved.',
                             $index + 1,
                             $rawArg,
@@ -154,7 +157,6 @@ final class TemplateBindResolver
                         ),
                     ];
                     $remainingTemplates[$templateName] = $templateType;
-
                     continue;
                 }
 
@@ -162,7 +164,7 @@ final class TemplateBindResolver
                     if (! $this->reflectionProvider->hasClass($referencedClass)) {
                         $errors[] = [
                             'identifier' => 'typephp.templateBind.unknownClass',
-                            'message' => \sprintf(
+                            'message' => sprintf(
                                 'Tag %s references unknown class %s.',
                                 $parsed->tagName,
                                 $referencedClass,
@@ -179,10 +181,10 @@ final class TemplateBindResolver
 
         $explicitMap = new TemplateTypeMap($explicitBoundTypes);
 
-        // Lock explicitly bound templates into a partially-bound variant so PHPStan natively
-        // infers remaining `*`/omitted templates and evaluates parameter conditionals.
+        // Scope-aware substitution locks only the callee's own templates without touching
+        // enclosing caller templates (even if they share the same template name, e.g. `T`).
         $remainingMap = new TemplateTypeMap(array_map(
-            static fn (Type $t): Type => TemplateTypeSubstitutor::substitute($t, $explicitMap),
+            static fn (Type $t): Type => TemplateTypeSubstitutor::substitute($t, $explicitMap, $declaredTemplateMap),
             $remainingTemplates,
         ));
 
@@ -190,13 +192,14 @@ final class TemplateBindResolver
         foreach ($originalVariant->getParameters() as $param) {
             $boundParameters[] = new BoundParameterReflection(
                 $param,
-                TemplateTypeSubstitutor::substitute($param->getType(), $explicitMap),
+                TemplateTypeSubstitutor::substitute($param->getType(), $explicitMap, $declaredTemplateMap),
             );
         }
 
         $partiallyBoundReturn = TemplateTypeSubstitutor::substitute(
             $originalVariant->getReturnType(),
             $explicitMap,
+            $declaredTemplateMap,
         );
 
         $partiallyBoundVariant = new FunctionVariant(
@@ -217,20 +220,28 @@ final class TemplateBindResolver
 
         /** @var array<string, Type> $mergedTypes */
         $mergedTypes = [];
+        /** @var array<string, Type> $remainingResolvedTypes */
+        $remainingResolvedTypes = [];
+
         foreach ($declaredTemplateList as [$templateName, $templateType]) {
             if (isset($explicitBoundTypes[$templateName])) {
                 $mergedTypes[$templateName] = $explicitBoundTypes[$templateName];
             } elseif (isset($inferredForRemaining[$templateName]) && ! ($inferredForRemaining[$templateName] instanceof ErrorType)) {
                 $mergedTypes[$templateName] = $inferredForRemaining[$templateName];
+                $remainingResolvedTypes[$templateName] = $inferredForRemaining[$templateName];
             } else {
                 $defaultOrBound = $templateType->getDefault() ?? $templateType->getBound();
-                $mergedTypes[$templateName] = TemplateTypeSubstitutor::resolveToBounds(
-                    TemplateTypeSubstitutor::substitute($defaultOrBound, $explicitMap),
+                $resolvedFallback = TemplateTypeSubstitutor::resolveToBounds(
+                    TemplateTypeSubstitutor::substitute($defaultOrBound, $explicitMap, $declaredTemplateMap),
+                    $declaredTemplateMap,
                 );
+                $mergedTypes[$templateName] = $resolvedFallback;
+                $remainingResolvedTypes[$templateName] = $resolvedFallback;
             }
         }
 
         $mergedMap = new TemplateTypeMap($mergedTypes);
+        $remainingResolvedMap = new TemplateTypeMap($remainingResolvedTypes);
 
         // Validate upper bounds (supporting F-bounds and cross-template bounds via $mergedMap).
         foreach ($declaredTemplateList as [$templateName, $templateType]) {
@@ -241,7 +252,8 @@ final class TemplateBindResolver
             $boundArg = $explicitBoundTypes[$templateName];
             $resolvedBound = TypeUtils::resolveLateResolvableTypes(
                 TemplateTypeSubstitutor::resolveToBounds(
-                    TemplateTypeSubstitutor::substitute($templateType->getBound(), $mergedMap),
+                    TemplateTypeSubstitutor::substitute($templateType->getBound(), $mergedMap, $declaredTemplateMap),
+                    $declaredTemplateMap,
                 ),
             );
 
@@ -250,7 +262,7 @@ final class TemplateBindResolver
                 $verbosity = VerbosityLevel::getRecommendedLevelByType($resolvedBound, $boundArg);
                 $errors[] = [
                     'identifier' => 'typephp.templateBind.bound',
-                    'message' => \sprintf(
+                    'message' => sprintf(
                         'Type %s in %s does not satisfy upper bound %s of template %s in %s.',
                         $boundArg->describe($verbosity),
                         $parsed->tagName,
@@ -262,9 +274,12 @@ final class TemplateBindResolver
             }
         }
 
+        // $finalVariant->getReturnType() already has $explicitMap substituted; only substitute
+        // remaining wildcard/default templates and resolve callee-scoped templates to bounds.
         $specializedReturnType = TypeUtils::resolveLateResolvableTypes(
             TemplateTypeSubstitutor::resolveToBounds(
-                TemplateTypeSubstitutor::substitute($finalVariant->getReturnType(), $mergedMap),
+                TemplateTypeSubstitutor::substitute($finalVariant->getReturnType(), $remainingResolvedMap, $declaredTemplateMap),
+                $declaredTemplateMap,
             ),
         );
 
@@ -276,6 +291,7 @@ final class TemplateBindResolver
             parsed: $parsed,
             calleeLabel: $calleeLabel,
             originalVariant: $originalVariant,
+            declaredTemplateTypeMap: $declaredTemplateMap,
             explicitBoundTypes: $explicitBoundTypes,
             mergedTemplateTypeMap: $mergedMap,
             specializedReturnType: $specializedReturnType,
@@ -304,7 +320,7 @@ final class TemplateBindResolver
                 $fn = $this->reflectionProvider->getFunction($node->name, $scope);
 
                 return [
-                    'label' => \sprintf('function %s()', $fn->getName()),
+                    'label' => sprintf('function %s()', $fn->getName()),
                     'variants' => $fn->getVariants(),
                     'nullsafeCanBeNull' => false,
                     'fallbackClassTemplates' => null,
@@ -322,7 +338,7 @@ final class TemplateBindResolver
             }
 
             return [
-                'label' => \sprintf('callable %s', $callableType->describe(VerbosityLevel::typeOnly())),
+                'label' => sprintf('callable %s', $callableType->describe(VerbosityLevel::typeOnly())),
                 'variants' => $acceptors,
                 'nullsafeCanBeNull' => false,
                 'fallbackClassTemplates' => null,
@@ -348,14 +364,13 @@ final class TemplateBindResolver
             }
 
             return [
-                'label' => \sprintf('method %s::%s()', $method->getDeclaringClass()->getDisplayName(), $method->getName()),
+                'label' => sprintf('method %s::%s()', $method->getDeclaringClass()->getDisplayName(), $method->getName()),
                 'variants' => $method->getVariants(),
                 'nullsafeCanBeNull' => $nullsafeCanBeNull,
                 'fallbackClassTemplates' => null,
             ];
         }
 
-        // StaticCall
         $classType = $node->class instanceof Node\Name
             ? $scope->resolveTypeByName($node->class)
             : $scope->getType($node->class);
@@ -368,7 +383,7 @@ final class TemplateBindResolver
         $declaringClass = $method->getDeclaringClass();
 
         return [
-            'label' => \sprintf('static method %s::%s()', $declaringClass->getDisplayName(), $method->getName()),
+            'label' => sprintf('static method %s::%s()', $declaringClass->getDisplayName(), $method->getName()),
             'variants' => $method->getVariants(),
             'nullsafeCanBeNull' => false,
             'fallbackClassTemplates' => $declaringClass->isGeneric() ? $declaringClass->getTemplateTypeMap() : null,
@@ -381,11 +396,11 @@ final class TemplateBindResolver
      */
     private function pickOriginalVariant(array $variants, array $args): ParametersAcceptor
     {
-        if (\count($variants) === 1) {
+        if (count($variants) === 1) {
             return $variants[0];
         }
 
-        $argCount = \count($args);
+        $argCount = count($args);
         foreach ($variants as $variant) {
             $params = $variant->getParameters();
             $min = 0;
@@ -394,7 +409,7 @@ final class TemplateBindResolver
                     $min++;
                 }
             }
-            $max = $variant->isVariadic() ? PHP_INT_MAX : \count($params);
+            $max = $variant->isVariadic() ? PHP_INT_MAX : count($params);
             if ($argCount >= $min && $argCount <= $max) {
                 return $variant;
             }

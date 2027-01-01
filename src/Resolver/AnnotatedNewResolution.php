@@ -18,6 +18,7 @@ final class AnnotatedNewResolution
         public readonly ClassReflection $instantiatedClass,
         public readonly Type $rawVarType,
         public readonly ?Type $specializedObjectType,
+        public readonly ?TemplateTypeMap $declaredTemplateTypeMap,
         public readonly ?TemplateTypeMap $boundTemplateTypeMap,
         public readonly ?ParametersAcceptor $originalConstructorVariant,
         public readonly bool $isChainOnly,

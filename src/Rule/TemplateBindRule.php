@@ -56,8 +56,7 @@ final class TemplateBindRule implements Rule
             $errors[] = RuleErrorBuilder::message($error['message'])
                 ->line($line)
                 ->identifier($error['identifier'])
-                ->build()
-            ;
+                ->build();
         }
 
         if (
@@ -74,6 +73,8 @@ final class TemplateBindRule implements Rule
                 $scope,
                 $resolution->calleeLabel,
                 'typephp.templateBind.argument',
+                $resolution->declaredTemplateTypeMap,
+                $line,
             );
 
             foreach ($argErrors as $argError) {

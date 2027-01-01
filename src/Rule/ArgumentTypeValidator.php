@@ -32,7 +32,6 @@ final class ArgumentTypeValidator
      *
      * @param array<Node\Arg> $rawArgs
      * @param array<string, Type> $explicitlyBoundTemplates
-     *
      * @return list<IdentifierRuleError>
      */
     public function validate(
@@ -43,6 +42,8 @@ final class ArgumentTypeValidator
         Scope $scope,
         string $calleeLabel,
         string $identifier,
+        ?TemplateTypeMap $declaredTemplateMap = null,
+        int $fallbackLine = 1,
     ): array {
         if ($rawArgs === [] || $explicitlyBoundTemplates === []) {
             return [];
@@ -54,7 +55,7 @@ final class ArgumentTypeValidator
         }
 
         $parameters = $originalVariant->getParameters();
-        $paramCount = \count($parameters);
+        $paramCount = count($parameters);
         if ($paramCount === 0) {
             return [];
         }
@@ -63,10 +64,6 @@ final class ArgumentTypeValidator
         $errors = [];
 
         foreach ($reorderedArgs as $index => $arg) {
-            if ($arg->unpack) {
-                continue;
-            }
-
             if (isset($parameters[$index])) {
                 $param = $parameters[$index];
             } elseif ($lastParameter->isVariadic()) {
@@ -76,17 +73,27 @@ final class ArgumentTypeValidator
             }
 
             $originalParamType = $param->getType();
-            if (! $this->referencesAnyTemplate($originalParamType, $explicitlyBoundTemplates)) {
+            if (! $this->referencesAnyTemplate($originalParamType, $explicitlyBoundTemplates, $declaredTemplateMap)) {
                 continue;
             }
 
             $specializedParamType = TypeUtils::resolveLateResolvableTypes(
                 TemplateTypeSubstitutor::resolveToBounds(
-                    TemplateTypeSubstitutor::substitute($originalParamType, $resolvedTemplateMap),
+                    TemplateTypeSubstitutor::substitute($originalParamType, $resolvedTemplateMap, $declaredTemplateMap),
+                    $declaredTemplateMap,
                 ),
             );
 
-            $argType = $scope->getType($arg->value);
+            $rawArgType = $scope->getType($arg->value);
+            if ($arg->unpack) {
+                if (! $param->isVariadic() || ! $rawArgType->isIterable()->yes()) {
+                    continue;
+                }
+                $argType = $rawArgType->getIterableValueType();
+            } else {
+                $argType = $rawArgType;
+            }
+
             $accepts = $this->ruleLevelHelper->accepts(
                 $specializedParamType,
                 $argType,
@@ -96,19 +103,20 @@ final class ArgumentTypeValidator
             if (! $accepts->result) {
                 $verbosity = VerbosityLevel::getRecommendedLevelByType($specializedParamType, $argType);
                 $paramLabel = $param->getName() !== ''
-                    ? \sprintf('#%d $%s', $index + 1, $param->getName())
-                    : \sprintf('#%d', $index + 1);
+                    ? sprintf('#%d $%s', $index + 1, $param->getName())
+                    : sprintf('#%d', $index + 1);
 
-                $builder = RuleErrorBuilder::message(\sprintf(
+                $argLine = $arg->getStartLine() > 0 ? $arg->getStartLine() : $fallbackLine;
+
+                $builder = RuleErrorBuilder::message(sprintf(
                     'Parameter %s of %s expects %s, %s given.',
                     $paramLabel,
                     $calleeLabel,
                     $specializedParamType->describe($verbosity),
                     $argType->describe($verbosity),
                 ))
-                    ->line($arg->getStartLine())
-                    ->identifier($identifier)
-                ;
+                    ->line($argLine)
+                    ->identifier($identifier);
 
                 if ($accepts->reasons !== []) {
                     $builder = $builder->acceptsReasonsTip($accepts->reasons);
@@ -124,19 +132,31 @@ final class ArgumentTypeValidator
     /**
      * @param array<string, Type> $templateNames
      */
-    private function referencesAnyTemplate(Type $type, array $templateNames): bool
-    {
+    private function referencesAnyTemplate(
+        Type $type,
+        array $templateNames,
+        ?TemplateTypeMap $declaredTemplateMap,
+    ): bool {
         $found = false;
 
-        TypeTraverser::map($type, static function (Type $t, callable $traverse) use ($templateNames, &$found): Type {
+        TypeTraverser::map($type, static function (Type $t, callable $traverse) use ($templateNames, $declaredTemplateMap, &$found): Type {
             if ($found) {
                 return $t;
             }
 
             if ($t instanceof TemplateType && isset($templateNames[$t->getName()])) {
-                $found = true;
+                if ($declaredTemplateMap === null) {
+                    $found = true;
 
-                return $t;
+                    return $t;
+                }
+
+                $declared = $declaredTemplateMap->getType($t->getName());
+                if ($declared instanceof TemplateType && $declared->getScope()->equals($t->getScope())) {
+                    $found = true;
+
+                    return $t;
+                }
             }
 
             return $traverse($t);

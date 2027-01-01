@@ -19,6 +19,7 @@ final class TemplateBindResolution
         public readonly ParsedTemplateBind $parsed,
         public readonly string $calleeLabel,
         public readonly ?ParametersAcceptor $originalVariant,
+        public readonly ?TemplateTypeMap $declaredTemplateTypeMap,
         public readonly array $explicitBoundTypes,
         public readonly ?TemplateTypeMap $mergedTemplateTypeMap,
         public readonly ?Type $specializedReturnType,
