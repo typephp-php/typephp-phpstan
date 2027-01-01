@@ -7,9 +7,11 @@ namespace TypePHP\PHPStan\Tests\Fixtures\Rule\TemplateBind;
 class Animal
 {
 }
+
 class Dog extends Animal
 {
 }
+
 class Car
 {
 }
@@ -66,27 +68,21 @@ function testRule(): void
     /** @template-bind <Animal, Dog> */
     related(new Animal(), new Dog());
 
-    // Invalid: argument does not match bound template
     /** @template-bind <int> */
-    identity('oops');
+    identity('oops'); // @case: arg-mismatch
 
-    // Invalid: bound violation
     /** @template-bind <Car> */
-    adopt(new Dog());
+    adopt(new Dog()); // @case: bound-violation
 
-    // Invalid: cross-template bound violation (Car is not Animal)
     /** @template-bind <Animal, Car> */
-    related(new Animal(), new Car());
+    related(new Animal(), new Car()); // @case: cross-bound-violation
 
-    // Invalid: too many template arguments
     /** @template-bind <int, string> */
-    identity(1);
+    identity(1); // @case: too-many-types
 
-    // Invalid: non-generic callee
     /** @template-bind <int> */
-    nonGeneric(1);
+    nonGeneric(1); // @case: not-generic
 
-    // Invalid: syntax error
     /** @template-bind int */
-    identity(1);
+    identity(1); // @case: syntax-error
 }

@@ -73,6 +73,9 @@ function maybeValue(bool $strict, mixed $value): mixed
     return $strict ? $value : null;
 }
 
+/**
+ * @param Box<int>|null $nullableBox
+ */
 function testTemplateBind(?Box $nullableBox): void
 {
     /** @template-bind <int|string> */
@@ -97,7 +100,7 @@ function testTemplateBind(?Box $nullableBox): void
 
     /** @template-bind <string> */
     $nullsafe = $nullableBox?->getOr('x');
-    assertType('mixed', $nullsafe);
+    assertType('int|string|null', $nullsafe);
 
     /** @template-bind <int|float> */
     $condTrue = maybeValue(true, 1);

@@ -14,7 +14,7 @@ abstract class ExtensionTypeInferenceTestCase extends TypeInferenceTestCase
     public static function getAdditionalConfigFiles(): array
     {
         return [
-            __DIR__ . '/../../extension.neon',
+            __DIR__ . '/../phpstan-tests.neon',
         ];
     }
 }

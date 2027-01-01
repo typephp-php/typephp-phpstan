@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use TypePHP\PHPStan\Tests\Support\FixtureLineLocator;
 use TypePHP\PHPStan\Tests\Support\PhpStanProcessRunner;
 
 it('passes full level-max PHPStan analysis with zero false positives on valid TypePHP annotations', function (): void {
@@ -10,16 +11,20 @@ it('passes full level-max PHPStan analysis with zero false positives on valid Ty
         __DIR__ . '/../Fixtures/EndToEnd/valid.php',
     );
 
-    expect($result['exitCode'])->toBe(0);
+    expect($result['internalErrors'])->toBe([]);
     expect($result['errors'])->toBe([]);
+    expect($result['exitCode'])->toBe(0);
 });
 
 it('catches downstream and call-site violations cleanly in full level-max PHPStan analysis without duplicate errors', function (): void {
+    $fixture = __DIR__ . '/../Fixtures/EndToEnd/invalid.php';
+
     $result = PhpStanProcessRunner::analyse(
         __DIR__ . '/../Fixtures/EndToEnd/phpstan.neon',
-        __DIR__ . '/../Fixtures/EndToEnd/invalid.php',
+        $fixture,
     );
 
+    expect($result['internalErrors'])->toBe([]);
     expect($result['exitCode'])->toBe(1);
 
     $identifiersByLine = [];
@@ -28,9 +33,9 @@ it('catches downstream and call-site violations cleanly in full level-max PHPSta
     }
 
     expect($identifiersByLine)->toBe([
-        44 => ['argument.type'],
-        48 => ['argument.type'],
-        53 => ['argument.type'],
-        57 => ['typephp.templateBind.onNew'],
+        FixtureLineLocator::lineOf($fixture, 'downstream-arg') => ['argument.type'],
+        FixtureLineLocator::lineOf($fixture, 'chained-method-arg') => ['argument.type'],
+        FixtureLineLocator::lineOf($fixture, 'template-bind-downstream') => ['argument.type'],
+        FixtureLineLocator::lineOf($fixture, 'template-bind-on-new') => ['typephp.templateBind.onNew'],
     ]);
 });

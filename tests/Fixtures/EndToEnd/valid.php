@@ -25,6 +25,14 @@ final class Box
     }
 
     /**
+     * @return T|null
+     */
+    public function get(): mixed
+    {
+        return $this->value;
+    }
+
+    /**
      * @template U
      *
      * @return Box<U>

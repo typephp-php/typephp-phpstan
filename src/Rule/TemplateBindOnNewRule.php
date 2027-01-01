@@ -42,7 +42,7 @@ final class TemplateBindOnNewRule implements Rule
 
         $parsed = $this->parser->parseDocString($docText);
         $tagName = $parsed !== null ? $parsed->tagName : '@template-bind';
-        $rawArgs = $parsed?->rawInner ?? 'T';
+        $rawArgs = ($parsed !== null && $parsed->rawInner !== null) ? $parsed->rawInner : 'T';
 
         $shortClass = $node->class instanceof Node\Name
             ? $node->class->getLast()
@@ -58,7 +58,14 @@ final class TemplateBindOnNewRule implements Rule
             ))
                 ->line($node->getStartLine())
                 ->identifier('typephp.templateBind.onNew')
-                ->tip(\sprintf('Replace %s <%s> with /** @var %s<%s> */ directly before new %s(...).', $tagName, $rawArgs, $shortClass, $rawArgs, $shortClass))
+                ->tip(\sprintf(
+                    'Replace %s <%s> with /** @var %s<%s> */ directly before new %s(...).',
+                    $tagName,
+                    $rawArgs,
+                    $shortClass,
+                    $rawArgs,
+                    $shortClass,
+                ))
                 ->build(),
         ];
     }

@@ -6,17 +6,14 @@ namespace TypePHP\PHPStan\Resolver;
 
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
+use PHPStan\PhpDocParser\Ast\Type\GenericTypeNode;
 use PHPStan\Reflection\ClassReflection;
-use PHPStan\Reflection\ParametersAcceptorSelector;
+use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ReflectionProvider;
-use PHPStan\Reflection\ResolvedFunctionVariant;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateType;
-use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeMap;
-use PHPStan\Type\Generic\TemplateTypeVariance;
-use PHPStan\Type\ObjectType;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -71,12 +68,10 @@ final class AnnotatedNewResolver
             );
         }
 
-        $candidates = $this->extractMatchingObjectTypes($rawVarType, $instantiatedClass);
+        $candidates = $this->extractMatchingCandidates($rawVarType, $instantiatedClass);
 
         if ($candidates === []) {
             if ($isChainOnly) {
-                // Outer @var on a chained expression like `/** @var string */ $s = (new Box())->getName();`
-                // describes the chain result, not the root `new` expression.
                 return null;
             }
 
@@ -93,13 +88,15 @@ final class AnnotatedNewResolver
             );
         }
 
-        // For chain-only outer @var, only specialize if the candidate actually carries generic args.
         if (\count($candidates) !== 1) {
             return null;
         }
 
-        $matchedType = $candidates[0];
-        $matchedIsGeneric = $matchedType instanceof GenericObjectType;
+        $matchedType = $candidates[0]['type'];
+        $matchedClassReflection = $candidates[0]['classReflection'];
+        $matchedPhpDocNode = $matchedType->toPhpDocNode();
+        $matchedIsGeneric = $matchedPhpDocNode instanceof GenericTypeNode
+            || $matchedClassReflection->getActiveTemplateTypeMap()->count() > 0;
 
         if ($isChainOnly && ! $matchedIsGeneric) {
             return null;
@@ -109,40 +106,25 @@ final class AnnotatedNewResolver
         $boundMap = null;
         $specializedObjectType = null;
 
-        if ($matchedType instanceof GenericObjectType) {
-            $targetClassReflection = $matchedType->getClassReflection()
-                ?? ($this->reflectionProvider->hasClass($matchedType->getClassName())
-                    ? $this->reflectionProvider->getClass($matchedType->getClassName())
-                    : null);
-
-            if ($targetClassReflection !== null) {
-                $genericErrors = $this->validateGenericObjectType($matchedType, $targetClassReflection);
-            }
+        if ($matchedIsGeneric) {
+            $genericErrors = $this->validateGenericClassReflection($matchedType, $matchedClassReflection);
 
             [$specializedObjectType, $boundMap] = $this->specializeInstantiatedClass(
                 $instantiatedClass,
                 $matchedType,
+                $matchedClassReflection,
                 strtolower($node->class->toString()) === 'static',
             );
         } else {
-            // Non-generic @var matching the instantiated class (e.g. `/** @var Concrete */ new Concrete()`).
             $specializedObjectType = $matchedType;
         }
 
         $originalCtorVariant = null;
         if ($boundMap !== null && $instantiatedClass->hasConstructor()) {
-            $ctor = $instantiatedClass->getConstructor();
-            $variants = $ctor->getVariants();
-            $selected = ParametersAcceptorSelector::selectFromArgs(
-                $scope,
-                $node->getArgs(),
-                $variants,
-                $ctor->getNamedArgumentsVariants(),
-            );
-
-            $originalCtorVariant = \count($variants) === 1
-                ? $variants[0]
-                : ($selected instanceof ResolvedFunctionVariant ? $selected->getOriginalParametersAcceptor() : $selected);
+            $variants = $instantiatedClass->getConstructor()->getVariants();
+            if ($variants !== []) {
+                $originalCtorVariant = $this->pickOriginalVariant($variants, $node->getArgs());
+            }
         }
 
         return new AnnotatedNewResolution(
@@ -159,34 +141,40 @@ final class AnnotatedNewResolver
     }
 
     /**
-     * Extracts object types from `$varType` (unwrapping nullable / union) that are the instantiated
-     * class itself or an ancestor/interface of it.
+     * Extracts object candidates from `$varType` (unwrapping nullable / union) that are the
+     * instantiated class itself or an ancestor/interface of it.
      *
-     * @return list<ObjectType>
+     * @return list<array{type: Type, classReflection: ClassReflection}>
      */
-    private function extractMatchingObjectTypes(Type $varType, ClassReflection $instantiatedClass): array
+    private function extractMatchingCandidates(Type $varType, ClassReflection $instantiatedClass): array
     {
         $nonNull = TypeCombinator::removeNull($varType);
         $members = $nonNull instanceof UnionType ? $nonNull->getTypes() : [$nonNull];
 
         $matches = [];
         foreach ($members as $member) {
-            if ($member instanceof StaticType) {
-                $staticClass = $member->getClassName();
-                if ($instantiatedClass->getName() === $staticClass || $instantiatedClass->is($staticClass)) {
-                    $matches[] = $member->getStaticObjectType() instanceof ObjectType
-                        ? $member->getStaticObjectType()
-                        : new ObjectType($staticClass);
+            $memberReflections = $member->getObjectClassReflections();
+            $bestMatch = null;
+            foreach ($memberReflections as $ref) {
+                $refName = $ref->getName();
+                if ($instantiatedClass->getName() === $refName) {
+                    $bestMatch = $ref;
+
+                    break;
                 }
 
-                continue;
+                if ($instantiatedClass->is($refName)) {
+                    if ($bestMatch === null || $ref->getActiveTemplateTypeMap()->count() > $bestMatch->getActiveTemplateTypeMap()->count()) {
+                        $bestMatch = $ref;
+                    }
+                }
             }
 
-            if ($member instanceof ObjectType) {
-                $memberClass = $member->getClassName();
-                if ($instantiatedClass->getName() === $memberClass || $instantiatedClass->is($memberClass)) {
-                    $matches[] = $member;
-                }
+            if ($bestMatch !== null) {
+                $matches[] = [
+                    'type' => $member,
+                    'classReflection' => $bestMatch,
+                ];
             }
         }
 
@@ -194,44 +182,49 @@ final class AnnotatedNewResolver
     }
 
     /**
-     * Maps a matched GenericObjectType (either the exact class or a parent/interface) onto the
-     * instantiated concrete class's TemplateTypeMap.
+     * Maps a matched generic class/interface reflection onto the instantiated concrete class's TemplateTypeMap.
      *
      * @return array{0: Type, 1: ?TemplateTypeMap}
      */
     private function specializeInstantiatedClass(
         ClassReflection $instantiatedClass,
-        GenericObjectType $matchedType,
+        Type $matchedType,
+        ClassReflection $matchedClassReflection,
         bool $isNewStatic,
     ): array {
         $instantiatedName = $instantiatedClass->getName();
+        $activeMap = $matchedClassReflection->getActiveTemplateTypeMap();
+        $activeList = $matchedClassReflection->typeMapToList($activeMap);
 
-        if ($matchedType->getClassName() === $instantiatedName) {
-            $boundMap = $instantiatedClass->typeMapFromList($matchedType->getTypes());
+        if ($matchedClassReflection->getName() === $instantiatedName) {
             if ($isNewStatic) {
                 return [
-                    new StaticType($instantiatedClass->withTypes($matchedType->getTypes())),
-                    $boundMap,
+                    new StaticType($instantiatedClass->withTypes($activeList)),
+                    $activeMap,
                 ];
             }
 
-            return [$matchedType, $boundMap];
+            return [
+                new GenericObjectType($instantiatedName, $activeList, null, $instantiatedClass),
+                $activeMap,
+            ];
         }
 
-        // Interface or parent generic @var (e.g. `/** @var CollectionInterface<int> */ new ArrayCollection()`):
-        // reverse-project the interface's generic args onto ArrayCollection's declared templates.
-        if ($instantiatedClass->isGeneric()) {
+        // Interface or parent generic @var (e.g. `/** @var BoxInterface<string> */ new Box()`):
+        // reverse-project the interface's generic args onto the concrete class's declared templates.
+        if ($instantiatedClass->isGeneric() && $activeList !== []) {
             $unspecialized = new GenericObjectType(
                 $instantiatedName,
                 $instantiatedClass->typeMapToList($instantiatedClass->getTemplateTypeMap()),
             );
 
-            $ancestor = $unspecialized->getAncestorWithClassName($matchedType->getClassName());
+            $ancestor = $unspecialized->getAncestorWithClassName($matchedClassReflection->getName());
             if ($ancestor !== null) {
-                $inferred = $ancestor->inferTemplateTypes($matchedType);
+                $matchedGeneric = new GenericObjectType($matchedClassReflection->getName(), $activeList);
+                $inferred = $ancestor->inferTemplateTypes($matchedGeneric);
                 if ($inferred->count() > 0) {
                     $resolvedMap = $instantiatedClass->getTemplateTypeMap()->map(
-                        static fn (string $name, Type $type): Type => $inferred->getType($name) ?? TemplateTypeHelper::resolveToBounds($type),
+                        static fn (string $name, Type $type): Type => $inferred->getType($name) ?? TemplateTypeSubstitutor::resolveToBounds($type),
                     );
                     $resolvedList = $instantiatedClass->typeMapToList($resolvedMap);
                     $concrete = new GenericObjectType($instantiatedName, $resolvedList, null, $instantiatedClass);
@@ -252,22 +245,27 @@ final class AnnotatedNewResolver
      *
      * @return list<array{identifier: string, message: string}>
      */
-    private function validateGenericObjectType(GenericObjectType $genericType, ClassReflection $classReflection): array
+    private function validateGenericClassReflection(Type $matchedType, ClassReflection $classReflection): array
     {
         $errors = [];
         $className = $classReflection->getDisplayName(false);
         $declaredMap = $classReflection->getTemplateTypeMap();
         $declaredTemplates = array_values($declaredMap->getTypes());
         $declaredCount = \count($declaredTemplates);
-        $providedTypes = $genericType->getTypes();
-        $providedCount = \count($providedTypes);
+
+        $activeMap = $classReflection->getActiveTemplateTypeMap();
+        $activeTypes = $classReflection->typeMapToList($activeMap);
+        $phpDocNode = $matchedType->toPhpDocNode();
+        $providedCount = $phpDocNode instanceof GenericTypeNode
+            ? \count($phpDocNode->genericTypes)
+            : \count($activeTypes);
 
         if ($declaredCount === 0) {
             $errors[] = [
                 'identifier' => 'typephp.annotatedNew.notGeneric',
                 'message' => \sprintf(
                     'Inline @var specifies generic type %s, but %s %s is not generic.',
-                    $genericType->describe(VerbosityLevel::typeOnly()),
+                    $matchedType->describe(VerbosityLevel::typeOnly()),
                     $classReflection->isInterface() ? 'interface' : 'class',
                     $className,
                 ),
@@ -293,7 +291,7 @@ final class AnnotatedNewResolver
                 'identifier' => 'typephp.annotatedNew.templateCount',
                 'message' => \sprintf(
                     'Generic type %s in inline @var specifies %d template %s, but %s %s expects %s (%s).',
-                    $genericType->describe(VerbosityLevel::typeOnly()),
+                    $matchedType->describe(VerbosityLevel::typeOnly()),
                     $providedCount,
                     $providedCount === 1 ? 'type' : 'types',
                     $classReflection->isInterface() ? 'interface' : 'class',
@@ -304,17 +302,19 @@ final class AnnotatedNewResolver
             ];
         }
 
-        $boundMap = $classReflection->typeMapFromList($providedTypes);
+        $docVariances = $phpDocNode instanceof GenericTypeNode ? $phpDocNode->variances : [];
 
         foreach ($declaredTemplates as $index => $template) {
-            if (! ($template instanceof TemplateType) || ! isset($providedTypes[$index])) {
+            if (! ($template instanceof TemplateType)) {
                 continue;
             }
 
-            $argType = $providedTypes[$index];
-            $variances = $genericType->getVariances();
-            $variance = $variances[$index] ?? TemplateTypeVariance::createInvariant();
-            if ($variance->bivariant()) {
+            if (($docVariances[$index] ?? null) === GenericTypeNode::VARIANCE_BIVARIANT) {
+                continue;
+            }
+
+            $argType = $activeMap->getType($template->getName());
+            if ($argType === null) {
                 continue;
             }
 
@@ -345,8 +345,8 @@ final class AnnotatedNewResolver
             }
 
             $resolvedBound = TypeUtils::resolveLateResolvableTypes(
-                TemplateTypeHelper::resolveToBounds(
-                    TemplateTypeHelper::resolveTemplateTypes($template->getBound(), $boundMap),
+                TemplateTypeSubstitutor::resolveToBounds(
+                    TemplateTypeSubstitutor::substitute($template->getBound(), $activeMap),
                 ),
             );
 
@@ -358,7 +358,7 @@ final class AnnotatedNewResolver
                     'message' => \sprintf(
                         'Type %s in inline @var %s is not subtype of template type %s of %s in %s %s.',
                         $argType->describe($verbosity),
-                        $genericType->describe(VerbosityLevel::typeOnly()),
+                        $matchedType->describe(VerbosityLevel::typeOnly()),
                         $template->getName(),
                         $resolvedBound->describe($verbosity),
                         $classReflection->isInterface() ? 'interface' : 'class',
@@ -369,5 +369,33 @@ final class AnnotatedNewResolver
         }
 
         return $errors;
+    }
+
+    /**
+     * @param non-empty-list<ParametersAcceptor> $variants
+     * @param array<Node\Arg> $args
+     */
+    private function pickOriginalVariant(array $variants, array $args): ParametersAcceptor
+    {
+        if (\count($variants) === 1) {
+            return $variants[0];
+        }
+
+        $argCount = \count($args);
+        foreach ($variants as $variant) {
+            $params = $variant->getParameters();
+            $min = 0;
+            foreach ($params as $param) {
+                if (! $param->isOptional() && ! $param->isVariadic()) {
+                    $min++;
+                }
+            }
+            $max = $variant->isVariadic() ? PHP_INT_MAX : \count($params);
+            if ($argCount >= $min && $argCount <= $max) {
+                return $variant;
+            }
+        }
+
+        return $variants[0];
     }
 }

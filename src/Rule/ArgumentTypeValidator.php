@@ -12,12 +12,12 @@ use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\Type\Generic\TemplateType;
-use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\TypeUtils;
 use PHPStan\Type\VerbosityLevel;
+use TypePHP\PHPStan\Resolver\TemplateTypeSubstitutor;
 
 final class ArgumentTypeValidator
 {
@@ -30,7 +30,7 @@ final class ArgumentTypeValidator
      * Validates only arguments whose unspecialized parameter type references at least one
      * explicitly bound template, avoiding duplicate errors with PHPStan's native call rules.
      *
-     * @param list<Node\Arg> $rawArgs
+     * @param array<Node\Arg> $rawArgs
      * @param array<string, Type> $explicitlyBoundTemplates
      *
      * @return list<IdentifierRuleError>
@@ -81,8 +81,8 @@ final class ArgumentTypeValidator
             }
 
             $specializedParamType = TypeUtils::resolveLateResolvableTypes(
-                TemplateTypeHelper::resolveToBounds(
-                    TemplateTypeHelper::resolveTemplateTypes($originalParamType, $resolvedTemplateMap),
+                TemplateTypeSubstitutor::resolveToBounds(
+                    TemplateTypeSubstitutor::substitute($originalParamType, $resolvedTemplateMap),
                 ),
             );
 

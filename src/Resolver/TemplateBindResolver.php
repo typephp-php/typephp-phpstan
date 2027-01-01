@@ -10,10 +10,8 @@ use PHPStan\Reflection\FunctionVariant;
 use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Reflection\ReflectionProvider;
-use PHPStan\Reflection\ResolvedFunctionVariant;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\Generic\TemplateType;
-use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -72,21 +70,20 @@ final class TemplateBindResolver
 
         $calleeLabel = $callee['label'];
         $rawVariants = $callee['variants'];
-        $namedVariants = $callee['namedVariants'];
         $nullsafeCanBeNull = $callee['nullsafeCanBeNull'];
         $fallbackClassTemplates = $callee['fallbackClassTemplates'];
 
+        if ($rawVariants === []) {
+            return null;
+        }
+
         $callArgs = $node->getArgs();
-        $selected = ParametersAcceptorSelector::selectFromArgs($scope, $callArgs, $rawVariants, $namedVariants);
-        $originalVariant = \count($rawVariants) === 1
-            ? $rawVariants[0]
-            : ($selected instanceof ResolvedFunctionVariant ? $selected->getOriginalParametersAcceptor() : $selected);
+        $originalVariant = $this->pickOriginalVariant($rawVariants, $callArgs);
 
         $declaredTemplateMap = $originalVariant->getTemplateTypeMap();
         $declaredTypes = $declaredTemplateMap->getTypes();
 
         if ($declaredTypes === [] && $fallbackClassTemplates !== null && $fallbackClassTemplates->count() > 0) {
-            $declaredTemplateMap = $fallbackClassTemplates;
             $declaredTypes = $fallbackClassTemplates->getTypes();
         }
 
@@ -124,10 +121,9 @@ final class TemplateBindResolver
             $errors[] = [
                 'identifier' => 'typephp.templateBind.tooManyTypes',
                 'message' => \sprintf(
-                    'Tag %s specifies %d type %s for %s, but only %d @template %s declared.',
+                    'Tag %s specifies %d type arguments for %s, but only %d @template %s declared.',
                     $parsed->tagName,
                     $providedCount,
-                    $providedCount === 1 ? 'argument' : 'arguments',
                     $calleeLabel,
                     $declaredCount,
                     $declaredCount === 1 ? 'parameter is' : 'parameters are',
@@ -183,11 +179,10 @@ final class TemplateBindResolver
 
         $explicitMap = new TemplateTypeMap($explicitBoundTypes);
 
-        // Build a partially-bound FunctionVariant where explicitly bound templates are locked,
-        // and let PHPStan's ParametersAcceptorSelector infer remaining `*`/omitted templates
-        // and evaluate parameter conditionals (`$flag is true ? T : T|null`) natively.
+        // Lock explicitly bound templates into a partially-bound variant so PHPStan natively
+        // infers remaining `*`/omitted templates and evaluates parameter conditionals.
         $remainingMap = new TemplateTypeMap(array_map(
-            static fn (Type $t): Type => TemplateTypeHelper::resolveTemplateTypes($t, $explicitMap),
+            static fn (Type $t): Type => TemplateTypeSubstitutor::substitute($t, $explicitMap),
             $remainingTemplates,
         ));
 
@@ -195,11 +190,11 @@ final class TemplateBindResolver
         foreach ($originalVariant->getParameters() as $param) {
             $boundParameters[] = new BoundParameterReflection(
                 $param,
-                TemplateTypeHelper::resolveTemplateTypes($param->getType(), $explicitMap),
+                TemplateTypeSubstitutor::substitute($param->getType(), $explicitMap),
             );
         }
 
-        $partiallyBoundReturn = TemplateTypeHelper::resolveTemplateTypes(
+        $partiallyBoundReturn = TemplateTypeSubstitutor::substitute(
             $originalVariant->getReturnType(),
             $explicitMap,
         );
@@ -229,8 +224,8 @@ final class TemplateBindResolver
                 $mergedTypes[$templateName] = $inferredForRemaining[$templateName];
             } else {
                 $defaultOrBound = $templateType->getDefault() ?? $templateType->getBound();
-                $mergedTypes[$templateName] = TemplateTypeHelper::resolveToBounds(
-                    TemplateTypeHelper::resolveTemplateTypes($defaultOrBound, new TemplateTypeMap($explicitBoundTypes)),
+                $mergedTypes[$templateName] = TemplateTypeSubstitutor::resolveToBounds(
+                    TemplateTypeSubstitutor::substitute($defaultOrBound, $explicitMap),
                 );
             }
         }
@@ -245,8 +240,8 @@ final class TemplateBindResolver
 
             $boundArg = $explicitBoundTypes[$templateName];
             $resolvedBound = TypeUtils::resolveLateResolvableTypes(
-                TemplateTypeHelper::resolveToBounds(
-                    TemplateTypeHelper::resolveTemplateTypes($templateType->getBound(), $mergedMap),
+                TemplateTypeSubstitutor::resolveToBounds(
+                    TemplateTypeSubstitutor::substitute($templateType->getBound(), $mergedMap),
                 ),
             );
 
@@ -268,8 +263,8 @@ final class TemplateBindResolver
         }
 
         $specializedReturnType = TypeUtils::resolveLateResolvableTypes(
-            TemplateTypeHelper::resolveToBounds(
-                TemplateTypeHelper::resolveTemplateTypes($finalVariant->getReturnType(), $mergedMap),
+            TemplateTypeSubstitutor::resolveToBounds(
+                TemplateTypeSubstitutor::substitute($finalVariant->getReturnType(), $mergedMap),
             ),
         );
 
@@ -292,7 +287,6 @@ final class TemplateBindResolver
      * @return array{
      *     label: string,
      *     variants: list<ParametersAcceptor>,
-     *     namedVariants: ?list<ParametersAcceptor>,
      *     nullsafeCanBeNull: bool,
      *     fallbackClassTemplates: ?TemplateTypeMap
      * }|null
@@ -311,8 +305,7 @@ final class TemplateBindResolver
 
                 return [
                     'label' => \sprintf('function %s()', $fn->getName()),
-                    'variants' => array_values($fn->getVariants()),
-                    'namedVariants' => $fn->getNamedArgumentsVariants() !== null ? array_values($fn->getNamedArgumentsVariants()) : null,
+                    'variants' => $fn->getVariants(),
                     'nullsafeCanBeNull' => false,
                     'fallbackClassTemplates' => null,
                 ];
@@ -330,8 +323,7 @@ final class TemplateBindResolver
 
             return [
                 'label' => \sprintf('callable %s', $callableType->describe(VerbosityLevel::typeOnly())),
-                'variants' => array_values($acceptors),
-                'namedVariants' => null,
+                'variants' => $acceptors,
                 'nullsafeCanBeNull' => false,
                 'fallbackClassTemplates' => null,
             ];
@@ -357,8 +349,7 @@ final class TemplateBindResolver
 
             return [
                 'label' => \sprintf('method %s::%s()', $method->getDeclaringClass()->getDisplayName(), $method->getName()),
-                'variants' => array_values($method->getVariants()),
-                'namedVariants' => $method->getNamedArgumentsVariants() !== null ? array_values($method->getNamedArgumentsVariants()) : null,
+                'variants' => $method->getVariants(),
                 'nullsafeCanBeNull' => $nullsafeCanBeNull,
                 'fallbackClassTemplates' => null,
             ];
@@ -378,10 +369,37 @@ final class TemplateBindResolver
 
         return [
             'label' => \sprintf('static method %s::%s()', $declaringClass->getDisplayName(), $method->getName()),
-            'variants' => array_values($method->getVariants()),
-            'namedVariants' => $method->getNamedArgumentsVariants() !== null ? array_values($method->getNamedArgumentsVariants()) : null,
+            'variants' => $method->getVariants(),
             'nullsafeCanBeNull' => false,
             'fallbackClassTemplates' => $declaringClass->isGeneric() ? $declaringClass->getTemplateTypeMap() : null,
         ];
+    }
+
+    /**
+     * @param non-empty-list<ParametersAcceptor> $variants
+     * @param array<Node\Arg> $args
+     */
+    private function pickOriginalVariant(array $variants, array $args): ParametersAcceptor
+    {
+        if (\count($variants) === 1) {
+            return $variants[0];
+        }
+
+        $argCount = \count($args);
+        foreach ($variants as $variant) {
+            $params = $variant->getParameters();
+            $min = 0;
+            foreach ($params as $param) {
+                if (! $param->isOptional() && ! $param->isVariadic()) {
+                    $min++;
+                }
+            }
+            $max = $variant->isVariadic() ? PHP_INT_MAX : \count($params);
+            if ($argCount >= $min && $argCount <= $max) {
+                return $variant;
+            }
+        }
+
+        return $variants[0];
     }
 }

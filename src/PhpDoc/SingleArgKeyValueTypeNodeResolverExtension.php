@@ -9,8 +9,9 @@ use PHPStan\PhpDoc\TypeNodeResolver;
 use PHPStan\PhpDoc\TypeNodeResolverAwareExtension;
 use PHPStan\PhpDoc\TypeNodeResolverExtension;
 use PHPStan\PhpDocParser\Ast\Type\GenericTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
-use PHPStan\Reflection\ReflectionProvider\ReflectionProviderProvider;
+use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\MixedType;
@@ -18,16 +19,9 @@ use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\UnionType;
 
-/**
- * Expands TypePHP's single-argument shorthand `Map<V>` into `Map<DefaultKey, V>` for any
- * 2-template generic class/interface whose first template is a key parameter (`TKey`/`Key`/`K`
- * or bounded by `array-key`), mirroring TypePHP\Internal\Generics\TemplateManager::normalizeGenericArguments().
- */
 final class SingleArgKeyValueTypeNodeResolverExtension implements TypeNodeResolverExtension, TypeNodeResolverAwareExtension
 {
     /**
-     * Built-in PHPDoc / SPL generic types that PHPStan already resolves natively.
-     *
      * @var array<string, true>
      */
     private const EXCLUDED_NAMES = [
@@ -69,14 +63,12 @@ final class SingleArgKeyValueTypeNodeResolverExtension implements TypeNodeResolv
     private TypeNodeResolver $typeNodeResolver;
 
     /**
-     * Guards against recursive template resolution while resolving a class's own docblock.
-     *
      * @var array<string, true>
      */
     private array $resolvingClasses = [];
 
     public function __construct(
-        private readonly ReflectionProviderProvider $reflectionProviderProvider,
+        private readonly ReflectionProvider $reflectionProvider,
         private readonly bool $enabled = true,
     ) {
     }
@@ -92,9 +84,11 @@ final class SingleArgKeyValueTypeNodeResolverExtension implements TypeNodeResolv
             return null;
         }
 
-        $rawName = $typeNode->type->name;
-        $lowerName = strtolower(ltrim($rawName, '\\'));
+        $rawName = $typeNode->type instanceof IdentifierTypeNode
+            ? $typeNode->type->name
+            : $typeNode->type->toCodeString();
 
+        $lowerName = strtolower(ltrim($rawName, '\\'));
         if (isset(self::EXCLUDED_NAMES[$lowerName])) {
             return null;
         }
@@ -116,15 +110,14 @@ final class SingleArgKeyValueTypeNodeResolverExtension implements TypeNodeResolv
             return null;
         }
 
-        $reflectionProvider = $this->reflectionProviderProvider->getReflectionProvider();
-        if (! $reflectionProvider->hasClass($className)) {
+        if (! $this->reflectionProvider->hasClass($className)) {
             return null;
         }
 
         $this->resolvingClasses[$className] = true;
 
         try {
-            $classReflection = $reflectionProvider->getClass($className);
+            $classReflection = $this->reflectionProvider->getClass($className);
             if (! $classReflection->isGeneric()) {
                 return null;
             }

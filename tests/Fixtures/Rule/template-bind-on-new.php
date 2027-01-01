@@ -14,7 +14,7 @@ final class Box
 function testOnNew(): void
 {
     /** @template-bind <int> */
-    $a = new Box();
+    $a = new Box(); // @case: assign-new
 
-    $b = /** @template-bind <string> */ new Box();
+    $b = /** @template-bind <string> */ new Box(); // @case: inline-new
 }

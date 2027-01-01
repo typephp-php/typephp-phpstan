@@ -1,0 +1,7 @@
+includes:
+    - ../extension.neon
+
+parameters:
+    scanDirectories:
+        - Fixtures/Type
+        - Fixtures/Rule

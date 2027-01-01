@@ -9,9 +9,11 @@ use RuntimeException;
 final class PhpStanProcessRunner
 {
     /**
-     * Runs the real PHPStan CLI against a fixture file using the given config and returns parsed JSON errors.
-     *
-     * @return array{exitCode: int, errors: list<array{line: int, message: string, identifier: ?string}>}
+     * @return array{
+     *     exitCode: int,
+     *     errors: list<array{line: int, message: string, identifier: ?string}>,
+     *     internalErrors: list<string>
+     * }
      */
     public static function analyse(string $configPath, string $fixturePath): array
     {
@@ -49,7 +51,7 @@ final class PhpStanProcessRunner
             throw new RuntimeException(\sprintf('PHPStan produced empty JSON output (exit %d): %s', $exitCode, (string) $stderr));
         }
 
-        /** @var array{files?: array<string, array{messages: list<array{line?: int, message: string, identifier?: string}>}>}|null $decoded */
+        /** @var array{files?: array<string, array{messages: list<array{line?: int, message: string, identifier?: string}>}>, errors?: list<string>}|null $decoded */
         $decoded = json_decode($stdout, true);
         if (! \is_array($decoded)) {
             throw new RuntimeException(\sprintf('Invalid JSON from PHPStan: %s (stderr: %s)', $stdout, (string) $stderr));
@@ -66,9 +68,15 @@ final class PhpStanProcessRunner
             }
         }
 
+        $internalErrors = [];
+        foreach ($decoded['errors'] ?? [] as $err) {
+            $internalErrors[] = (string) $err;
+        }
+
         return [
             'exitCode' => $exitCode,
             'errors' => $errors,
+            'internalErrors' => $internalErrors,
         ];
     }
 }

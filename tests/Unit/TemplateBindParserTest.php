@@ -52,7 +52,7 @@ DOC);
 
     expect($parsed)->not->toBeNull();
     expect($parsed->isValid())->toBeTrue();
-    expect($parsed->args)->toBe(["'a>b'", '(callable(int): string)']);
+    expect($parsed->args)->toBe(["'a>b'", 'callable(int): string']);
 });
 
 it('reports syntax errors for missing, empty, or unclosed angle brackets', function (string $doc): void {

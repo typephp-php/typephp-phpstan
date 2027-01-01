@@ -25,6 +25,14 @@ final class Box
     }
 
     /**
+     * @return T|null
+     */
+    public function get(): mixed
+    {
+        return $this->value;
+    }
+
+    /**
      * @template U
      *
      * @return Box<U>
@@ -45,19 +53,15 @@ function acceptStringBox(Box $box): void
 
 function runInvalid(): void
 {
-    // Downstream error caught by PHPStan's native CallFunctionsRule thanks to ExpressionTypeResolverExtension:
-    acceptStringBox(/** @var Box<int> */ new Box());
+    acceptStringBox(/** @var Box<int> */ new Box()); // @case: downstream-arg
 
-    // Chained root `new` method call error caught natively:
     /** @var Box<int> */
-    (new Box())->set('not-an-int');
+    (new Box())->set('not-an-int'); // @case: chained-method-arg
 
-    // Downstream error from @template-bind static factory:
     /** @template-bind <int> */
     $intBox = Box::empty();
-    acceptStringBox($intBox);
+    acceptStringBox($intBox); // @case: template-bind-downstream
 
-    // @template-bind on `new` rejected cleanly:
     /** @template-bind <int> */
-    $badNew = new Box();
+    $badNew = new Box(); // @case: template-bind-on-new
 }
