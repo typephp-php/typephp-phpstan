@@ -51,7 +51,21 @@ final class PhpStanProcessRunner
             throw new RuntimeException(\sprintf('PHPStan produced empty JSON output (exit %d): %s', $exitCode, (string) $stderr));
         }
 
-        /** @var array{files?: array<string, array{messages: list<array{line?: int, message: string, identifier?: string}>}>, errors?: list<string>}|null $decoded */
+        /**
+         * @var array{
+         *     files?: array<string, array{
+         *         messages: list<array{
+         *             line?: int|null,
+         *             message: string,
+         *             identifier?: string|null,
+         *             ...
+         *         }>,
+         *         ...
+         *     }>,
+         *     errors?: list<string>,
+         *     ...
+         * }|null $decoded
+         */
         $decoded = json_decode($stdout, true);
         if (! \is_array($decoded)) {
             throw new RuntimeException(\sprintf('Invalid JSON from PHPStan: %s (stderr: %s)', $stdout, (string) $stderr));
