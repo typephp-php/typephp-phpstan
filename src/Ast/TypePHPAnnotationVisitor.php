@@ -104,6 +104,10 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 
     private function handleExpressionStmt(Node\Stmt\Expression $node): void
     {
+        if ($this->respectTypePhpIgnore && $this->hasIgnoreComment($node)) {
+            $this->markTargetIgnored($node->expr);
+        }
+
         if ($this->templateBind) {
             $bindComment = $this->findTemplateBindComment($node);
             if ($bindComment !== null) {
@@ -183,6 +187,10 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
             return;
         }
 
+        if ($this->respectTypePhpIgnore && $this->hasIgnoreComment($node)) {
+            $this->markTargetIgnored($node->expr);
+        }
+
         if ($this->templateBind) {
             $bindComment = $this->findTemplateBindComment($node);
             if ($bindComment !== null) {
@@ -246,6 +254,10 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 
     private function handleDirectNew(Node\Expr\New_ $node): void
     {
+        if ($this->respectTypePhpIgnore && $this->hasIgnoreComment($node)) {
+            $node->setAttribute(AnnotationAttributes::TYPEPHP_IGNORED, true);
+        }
+
         if ($this->templateBind) {
             $bindComment = $this->findTemplateBindComment($node);
             if ($bindComment !== null && $node->getAttribute(AnnotationAttributes::TEMPLATE_BIND_DOC) === null) {
@@ -270,6 +282,10 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
     private function handleDirectCall(
         Node\Expr\FuncCall|Node\Expr\MethodCall|Node\Expr\NullsafeMethodCall|Node\Expr\StaticCall $node,
     ): void {
+        if ($this->respectTypePhpIgnore && $this->hasIgnoreComment($node)) {
+            $node->setAttribute(AnnotationAttributes::TYPEPHP_IGNORED, true);
+        }
+
         if (! $this->templateBind || $node->isFirstClassCallable()) {
             return;
         }
@@ -440,6 +456,32 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         $pos = $comment->getStartFilePos();
         if ($pos >= 0) {
             $this->claimedCommentPositions[$pos] = true;
+        }
+    }
+
+    private function hasIgnoreComment(Node $node): bool
+    {
+        foreach ($node->getComments() as $comment) {
+            if (InlineVarExtractor::hasTypePhpIgnoreTag($comment->getText())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function markTargetIgnored(Node\Expr $expr): void
+    {
+        $target = match (true) {
+            $expr instanceof Node\Expr\Assign,
+            $expr instanceof Node\Expr\AssignRef,
+            $expr instanceof Node\Expr\AssignOp => $expr->expr,
+            $expr instanceof Node\Expr\Yield_ && $expr->value !== null => $expr->value,
+            default => $expr,
+        };
+
+        if ($target instanceof Node\Expr\CallLike) {
+            $target->setAttribute(AnnotationAttributes::TYPEPHP_IGNORED, true);
         }
     }
 }

@@ -32,4 +32,10 @@ final class AnnotationAttributes
      * True on a Stmt\Expression whose unnamed @var tag was consumed by a chained root `new`.
      */
     public const CONSUMED_VAR_CHAIN_STMT = 'typephp_phpstan_consumed_var_chain_stmt';
+
+    /**
+     * True on a CallLike / New_ node whose docblock or enclosing statement carries `@typephp-ignore`
+     * when `respectTypePhpIgnore` is enabled.
+     */
+    public const TYPEPHP_IGNORED = 'typephp_phpstan_ignored';
 }

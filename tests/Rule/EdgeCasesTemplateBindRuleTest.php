@@ -53,5 +53,9 @@ it('enforces imported aliases, enclosing templates, F-bounds, named/variadic arg
             'Tag @template-bind references unknown class TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\NoSuchClass.',
             FixtureLineLocator::lineOf($fixture, 'unknown-class'),
         ],
+        [
+            'Parameter #2 $b of function TypePHP\PHPStan\Tests\Fixtures\Rule\EdgeCasesBind\pairWithDefault() expects int, string given.',
+            FixtureLineLocator::lineOf($fixture, 'omitted-default-locked'),
+        ],
     ]);
 });

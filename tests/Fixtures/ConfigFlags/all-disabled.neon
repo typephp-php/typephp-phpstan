@@ -7,3 +7,4 @@ parameters:
         annotatedNew: false
         templateBind: false
         singleArgKeyValueShorthand: false
+        strictTemplateInference: false

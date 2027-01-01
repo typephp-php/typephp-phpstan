@@ -4,6 +4,7 @@ parameters:
         templateBind: true
         singleArgKeyValueShorthand: true
         allowReturnOnlyTemplates: true
+        strictTemplateInference: true
         respectTypePhpIgnore: false
 
 parametersSchema:
@@ -12,6 +13,7 @@ parametersSchema:
         templateBind: bool()
         singleArgKeyValueShorthand: bool()
         allowReturnOnlyTemplates: bool()
+        strictTemplateInference: bool()
         respectTypePhpIgnore: bool()
     ])
 
@@ -54,6 +56,8 @@ services:
     -
         class: TypePHP\PHPStan\Rule\TemplateBindOnNewRule
 
+    - TypePHP\PHPStan\Rule\StrictTemplateInferenceRule
+
     -
         class: TypePHP\PHPStan\Ignore\TypePHPIgnoreErrorExtension
         arguments:
@@ -70,5 +74,7 @@ conditionalTags:
         phpstan.rules.rule: %typephp.templateBind%
     TypePHP\PHPStan\Rule\TemplateBindOnNewRule:
         phpstan.rules.rule: %typephp.templateBind%
+    TypePHP\PHPStan\Rule\StrictTemplateInferenceRule:
+        phpstan.rules.rule: %typephp.strictTemplateInference%
     TypePHP\PHPStan\Ignore\TypePHPIgnoreErrorExtension:
         phpstan.ignoreErrorExtension: true

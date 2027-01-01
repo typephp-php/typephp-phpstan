@@ -13,8 +13,10 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeMap;
+use PHPStan\Type\MixedType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\TypeUtils;
 use PHPStan\Type\VerbosityLevel;
 use TypePHP\PHPStan\Ast\AnnotationAttributes;
@@ -140,8 +142,15 @@ final class TemplateBindResolver
         $remainingTemplates = [];
 
         foreach ($declaredTemplateList as $index => [$templateName, $templateType]) {
-            if (\array_key_exists($index, $parsed->args) && $parsed->args[$index] !== null) {
+            if (\array_key_exists($index, $parsed->args)) {
                 $rawArg = $parsed->args[$index];
+                if ($rawArg === null) {
+                    // Explicit `*` wildcard — leave for normal argument inference even if a default exists.
+                    $remainingTemplates[$templateName] = $templateType;
+
+                    continue;
+                }
+
                 $resolvedArgType = $this->scopeTypeResolver->resolveTypeString($rawArg, $scope);
 
                 if ($resolvedArgType instanceof ErrorType) {
@@ -175,9 +184,27 @@ final class TemplateBindResolver
                 }
 
                 $explicitBoundTypes[$templateName] = $resolvedArgType;
-            } else {
-                $remainingTemplates[$templateName] = $templateType;
+
+                continue;
             }
+
+            // Omitted trailing slot: matches TypePHP ParamChecker::applyExplicitTemplateBinds() —
+            // lock to declared specialized default if present (and resolved), otherwise infer normally.
+            $defaultType = $templateType->getDefault();
+            if ($defaultType !== null && ! self::isUnspecializedDefault($templateType, $defaultType)) {
+                $appliedMap = new TemplateTypeMap($explicitBoundTypes);
+                $resolvedDefault = TypeUtils::resolveLateResolvableTypes(
+                    TemplateTypeSubstitutor::substitute($defaultType, $appliedMap, $declaredTemplateMap),
+                );
+
+                if (! self::referencesRemainingTemplates($resolvedDefault, $remainingTemplates, $declaredTemplateMap)) {
+                    $explicitBoundTypes[$templateName] = $resolvedDefault;
+
+                    continue;
+                }
+            }
+
+            $remainingTemplates[$templateName] = $templateType;
         }
 
         $explicitMap = new TemplateTypeMap($explicitBoundTypes);
@@ -417,5 +444,48 @@ final class TemplateBindResolver
         }
 
         return $variants[0];
+    }
+
+    private static function isUnspecializedDefault(TemplateType $templateType, Type $defaultType): bool
+    {
+        if (! ($defaultType instanceof TemplateType) && $defaultType instanceof MixedType) {
+            return true;
+        }
+
+        return $defaultType->equals($templateType->getBound());
+    }
+
+    /**
+     * @param array<string, Type> $remainingTemplates
+     */
+    private static function referencesRemainingTemplates(
+        Type $type,
+        array $remainingTemplates,
+        TemplateTypeMap $declaredTemplateMap,
+    ): bool {
+        if ($remainingTemplates === []) {
+            return false;
+        }
+
+        $found = false;
+
+        TypeTraverser::map($type, static function (Type $current, callable $traverse) use ($remainingTemplates, $declaredTemplateMap, &$found): Type {
+            if ($found) {
+                return $current;
+            }
+
+            if ($current instanceof TemplateType && isset($remainingTemplates[$current->getName()])) {
+                $declared = $declaredTemplateMap->getType($current->getName());
+                if ($declared instanceof TemplateType && $declared->getScope()->equals($current->getScope())) {
+                    $found = true;
+
+                    return $current;
+                }
+            }
+
+            return $traverse($current);
+        });
+
+        return $found;
     }
 }

@@ -89,6 +89,20 @@ function collectAll(mixed ...$items): array
 }
 
 /**
+ * @template T
+ * @template U = T
+ *
+ * @param T $a
+ * @param U $b
+ *
+ * @return array{0: T, 1: U}
+ */
+function pairWithDefault(mixed $a, mixed $b): array
+{
+    return [$a, $b];
+}
+
+/**
  * @phpstan-type Payload array{id: positive-int, name: non-empty-string}
  */
 final class AliasSource
@@ -151,6 +165,10 @@ final class Caller
         /** @template-bind <int, string> */
         namedOptional(second: 'ok');
         $this->/** @template-bind <Score> */ acceptClass(Score::class);
+        /** @template-bind <int> */
+        pairWithDefault(1, 2);
+        /** @template-bind <int, *> */
+        pairWithDefault(1, 'ok');
 
         // Invalid: imported alias arg mismatch
         /** @template-bind <Payload> */
@@ -189,5 +207,9 @@ final class Caller
         // Invalid: unknown class in @template-bind
         /** @template-bind <NoSuchClass> */
         identity(1); // @case: unknown-class
+
+        // Invalid: omitted trailing template locks U to default `= T` (int), rejecting string
+        /** @template-bind <int> */
+        pairWithDefault(1, 'not-int'); // @case: omitted-default-locked
     }
 }

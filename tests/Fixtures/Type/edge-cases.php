@@ -133,6 +133,20 @@ function namedPair(mixed $first, mixed $second): array
 }
 
 /**
+ * @template T
+ * @template U = T
+ *
+ * @param T $a
+ * @param U $b
+ *
+ * @return array{0: T, 1: U}
+ */
+function pairWithDefault(mixed $a, mixed $b): array
+{
+    return [$a, $b];
+}
+
+/**
  * @phpstan-type SharedPayload array{id: positive-int, name: non-empty-string}
  */
 final class AliasSource
@@ -298,4 +312,14 @@ function testRemainingEdgeCases(callable $genericClosure, array $ints): void
     $container = new GenericContainer();
     $fromTrait = $container->/** @template-bind <Score> */ boxForClass(Score::class);
     assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\Score>', $fromTrait);
+
+    // Omitted trailing template locks U to specialized default `= T` (int|string)
+    /** @template-bind <int|string> */
+    $defaultLocked = pairWithDefault(1, 'ok');
+    assertType('array{int|string, int|string}', $defaultLocked);
+
+    // Explicit `*` wildcard opts out of default `= T` and infers U from argument
+    /** @template-bind <int, *> */
+    $wildcardOptOut = pairWithDefault(1, 'hello');
+    assertType("array{int, 'hello'}", $wildcardOptOut);
 }
