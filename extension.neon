@@ -65,6 +65,8 @@ services:
 
     - TypePHP\PHPStan\Rule\PersistentVarRule
 
+    - TypePHP\PHPStan\Rule\PersistentVarParamOutRule
+
     -
         class: TypePHP\PHPStan\Ignore\TypePHPIgnoreErrorExtension
         arguments:
@@ -86,6 +88,8 @@ conditionalTags:
     TypePHP\PHPStan\Rule\StrictTemplateInferenceRule:
         phpstan.rules.rule: %typephp.strictTemplateInference%
     TypePHP\PHPStan\Rule\PersistentVarRule:
+        phpstan.rules.rule: %typephp.persistentVar%
+    TypePHP\PHPStan\Rule\PersistentVarParamOutRule:
         phpstan.rules.rule: %typephp.persistentVar%
     TypePHP\PHPStan\Type\TemplateBindParameterClosureTypeExtension:
         phpstan.functionParameterClosureTypeExtension: %typephp.templateBind%

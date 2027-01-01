@@ -346,6 +346,91 @@ final class VarScopeTracker
         return $this->getPeerConstraintsForSourceKey($sourceKey);
     }
 
+    /**
+     * Binds the value variable of `foreach ($expr as &$valueVar)` to the element
+     * constraint of `$expr` inside the active loop scope frame.
+     */
+    public function bindForeachByRef(string $valueVarName, Node\Expr $iteratedExpr): void
+    {
+        if ($valueVarName === '' || $valueVarName === 'this') {
+            return;
+        }
+
+        $constraints = $this->buildForeachElementConstraints($iteratedExpr);
+        foreach ($constraints as $constraint) {
+            $this->attachConstraintToVar($valueVarName, $constraint);
+        }
+    }
+
+    /**
+     * @return list<RefConstraint>
+     */
+    private function buildForeachElementConstraints(Node\Expr $expr): array
+    {
+        $wildcardStep = [
+            'kind' => 'dim',
+            'dimKind' => 'dynamic',
+            'dimValue' => null,
+        ];
+
+        $direct = $this->buildConstraintForExpr($expr);
+        if ($direct !== null) {
+            return [$this->appendStepToConstraint($direct, $wildcardStep)];
+        }
+
+        if (! ($expr instanceof Node\Expr\Variable) || ! \is_string($expr->name) || $expr->name === 'this') {
+            return [];
+        }
+
+        $varName = $expr->name;
+        /** @var list<RefConstraint> $result */
+        $result = [];
+
+        $contract = $this->getActiveVarContract($varName);
+        if ($contract !== null) {
+            $result[] = [
+                'kind' => 'var_member',
+                'sourceKey' => null,
+                'label' => '$' . $varName . '[*]',
+                'docText' => $contract['docText'],
+                'declaredVarName' => $contract['declaredVarName'],
+                'rootVar' => $varName,
+                'className' => null,
+                'propName' => null,
+                'chain' => [$wildcardStep],
+            ];
+        }
+
+        foreach ($this->getAliasConstraintsForVar($varName) as $alias) {
+            $result[] = $this->appendStepToConstraint($alias, $wildcardStep);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param RefConstraint $constraint
+     * @param MemberStep $step
+     *
+     * @return RefConstraint
+     */
+    private function appendStepToConstraint(array $constraint, array $step): array
+    {
+        $constraint['sourceKey'] = null;
+        $constraint['chain'][] = $step;
+        $constraint['label'] .= '[*]';
+
+        if ($constraint['kind'] === 'var_type') {
+            $constraint['kind'] = 'var_member';
+        } elseif ($constraint['kind'] === 'prop') {
+            $constraint['kind'] = 'prop_dim';
+        } elseif ($constraint['kind'] === 'static_prop') {
+            $constraint['kind'] = 'static_prop_dim';
+        }
+
+        return $constraint;
+    }
+
     public function handleAssignRef(Node\Expr $target, Node\Expr $rhs): void
     {
         $targetIsVar = $target instanceof Node\Expr\Variable && \is_string($target->name) && $target->name !== 'this';

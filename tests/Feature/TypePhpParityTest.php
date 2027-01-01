@@ -43,4 +43,6 @@ it('rejects invalid code on the exact same line in both TypePHP runtime and PHPS
     'by-reference variable alias' => ['invalid-ref-var-alias.php', 'ref-var-alias', 'typephp.persistentVar.assign'],
     'by-reference shape element alias' => ['invalid-ref-shape-elem.php', 'ref-shape-elem', 'typephp.persistentVar.assign'],
     'by-reference object property alias' => ['invalid-ref-prop-alias.php', 'ref-prop-alias', 'typephp.persistentVar.assign'],
+    'foreach by-reference mutation' => ['invalid-foreach-by-ref.php', 'foreach-by-ref', 'typephp.persistentVar.assign'],
+    'by-reference @param-out mismatch' => ['invalid-param-out.php', 'param-out', 'typephp.persistentVar.paramOut'],
 ]);

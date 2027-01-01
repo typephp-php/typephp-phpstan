@@ -83,6 +83,10 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
                 : '';
             $this->registerPersistentVarDocs($node, $defaultVar);
 
+            if ($node->byRef && $defaultVar !== '') {
+                $this->varScopeTracker->bindForeachByRef($defaultVar, $node->expr);
+            }
+
             return null;
         }
 
@@ -547,6 +551,10 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 
     private function handleWrapperNode(Node $wrapper, Node\Expr $targetExpr): void
     {
+        if ($this->persistentVar && $wrapper instanceof Node\Arg) {
+            $this->attachPersistentCallArgChecks($wrapper);
+        }
+
         if ($this->templateBind) {
             $bindComment = $this->findTemplateBindComment($wrapper);
             if ($bindComment !== null) {
@@ -572,6 +580,56 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         $rootNew = $this->findChainedRootNew($targetExpr);
         if ($rootNew !== null) {
             $this->attachNewVarDoc($rootNew, $doc, chainOnly: true);
+        }
+    }
+
+    private function attachPersistentCallArgChecks(Node\Arg $arg): void
+    {
+        if ($arg->unpack) {
+            return;
+        }
+
+        $target = $arg->value;
+        if (
+            ! (
+                $target instanceof Node\Expr\Variable
+                || $target instanceof Node\Expr\ArrayDimFetch
+                || $target instanceof Node\Expr\PropertyFetch
+                || $target instanceof Node\Expr\StaticPropertyFetch
+            )
+        ) {
+            return;
+        }
+
+        /** @var array<string, array{docText: string, declaredVarName: string}> $checks */
+        $checks = [];
+        /** @var list<array{kind: 'var_type'|'var_member'|'prop'|'prop_dim'|'static_prop'|'static_prop_dim', sourceKey: string|null, label: string, docText: string|null, declaredVarName: string|null, rootVar: string|null, className: string|null, propName: string|null, chain: list<array{kind: 'dim'|'prop', dimKind: 'append'|'int'|'string'|'var'|'dynamic', dimValue: int|string|null}>}> $refChecks */
+        $refChecks = [];
+
+        $rootVar = $this->extractMutationRootVariable($target);
+        if ($rootVar !== null) {
+            $contract = $this->varScopeTracker->getActiveVarContract($rootVar);
+            if ($contract !== null) {
+                $checks[$rootVar] = $contract;
+            }
+
+            foreach ($this->varScopeTracker->getAliasConstraintsForVar($rootVar) as $constraint) {
+                $refChecks[] = $constraint;
+            }
+        }
+
+        if (! ($target instanceof Node\Expr\Variable)) {
+            foreach ($this->varScopeTracker->getPeerConstraintsForExpr($target) as $peer) {
+                $refChecks[] = $peer;
+            }
+        }
+
+        if ($checks !== []) {
+            $arg->setAttribute(AnnotationAttributes::PERSISTENT_VAR_CHECKS, $checks);
+        }
+
+        if ($refChecks !== []) {
+            $arg->setAttribute(AnnotationAttributes::PERSISTENT_REF_CHECKS, $refChecks);
         }
     }
 

@@ -743,7 +743,7 @@ final class PersistentVarRule implements Rule
         return null;
     }
 
-    private function extractObjectShapeNode(Type $type): ?ObjectShapeNode
+    public function extractObjectShapeNode(Type $type): ?ObjectShapeNode
     {
         $docNode = TypeCombinator::removeNull($type)->toPhpDocNode();
         if ($docNode instanceof ObjectShapeNode) {
@@ -817,7 +817,7 @@ final class PersistentVarRule implements Rule
      *     isPeer?: bool
      * } $constraint
      */
-    private function resolveRefConstraintType(array $constraint, Scope $scope): ?Type
+    public function resolveRefConstraintType(array $constraint, Scope $scope): ?Type
     {
         $kind = $constraint['kind'];
 
@@ -861,7 +861,7 @@ final class PersistentVarRule implements Rule
                 return null;
             }
 
-            $propType = $this->extractPropertyType($ownerType->getInstanceProperty($propName, $scope));
+            $propType = self::extractPropertyType($ownerType->getInstanceProperty($propName, $scope));
 
             return $kind === 'prop_dim'
                 ? $this->stepConstraintChain($propType, $constraint['chain'], $scope)
@@ -878,9 +878,9 @@ final class PersistentVarRule implements Rule
             : new Node\Name\FullyQualified($className);
         $ownerType = $scope->resolveTypeByName($nameNode);
         if ($ownerType->hasStaticProperty($propName)->yes()) {
-            $propType = $this->extractPropertyType($ownerType->getStaticProperty($propName, $scope));
+            $propType = self::extractPropertyType($ownerType->getStaticProperty($propName, $scope));
         } elseif ($ownerType->hasInstanceProperty($propName)->yes()) {
-            $propType = $this->extractPropertyType($ownerType->getInstanceProperty($propName, $scope));
+            $propType = self::extractPropertyType($ownerType->getInstanceProperty($propName, $scope));
         } else {
             return null;
         }
@@ -893,7 +893,7 @@ final class PersistentVarRule implements Rule
     /**
      * @param list<array{kind: 'dim'|'prop', dimKind: 'append'|'int'|'string'|'var'|'dynamic', dimValue: int|string|null}> $chain
      */
-    private function stepConstraintChain(Type $rootType, array $chain, Scope $scope): ?Type
+    public function stepConstraintChain(Type $rootType, array $chain, Scope $scope): ?Type
     {
         $current = $rootType;
 
@@ -1020,7 +1020,7 @@ final class PersistentVarRule implements Rule
         return 'target';
     }
 
-    private function extractPropertyType(ExtendedPropertyReflection $property): Type
+    public static function extractPropertyType(ExtendedPropertyReflection $property): Type
     {
         $readableType = $property->getReadableType();
 
