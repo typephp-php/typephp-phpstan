@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TypePHP\PHPStan\Ast;
+
+final class AnnotationAttributes
+{
+    /**
+     * Raw PHPDoc string attached to a Node\Expr\New_ from an unnamed @var annotation.
+     */
+    public const NEW_VAR_DOC = 'typephp_phpstan_new_var_doc';
+
+    /**
+     * True when NEW_VAR_DOC came from an outer expression/statement wrapping a chained root `new`
+     * (so it should only apply when the @var type matches the instantiated generic class).
+     */
+    public const NEW_VAR_CHAIN_ONLY = 'typephp_phpstan_new_var_chain_only';
+
+    /**
+     * Raw PHPDoc string containing a @template-bind tag attached to a CallLike or New_ node.
+     */
+    public const TEMPLATE_BIND_DOC = 'typephp_phpstan_template_bind_doc';
+
+    /**
+     * True on a Stmt\Expression / Stmt\Return_ whose unnamed @var tag was consumed by an
+     * unassigned or property/offset-assigned `new` expression (used by IgnoreErrorExtension).
+     */
+    public const CONSUMED_VAR_STMT = 'typephp_phpstan_consumed_var_stmt';
+
+    /**
+     * True on a Stmt\Expression whose unnamed @var tag was consumed by a chained root `new`.
+     */
+    public const CONSUMED_VAR_CHAIN_STMT = 'typephp_phpstan_consumed_var_chain_stmt';
+}
