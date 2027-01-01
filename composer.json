@@ -14,6 +14,9 @@
         "laravel/pint": "^1.0",
         "typephp/typephp": "^0.16"
     },
+    "conflict": {
+        "nikic/php-parser": "<5.9.0"
+    },
     "autoload": {
         "psr-4": {
             "TypePHP\\PHPStan\\": "src/"
