@@ -66,6 +66,8 @@ services:
             annotatedNew: %typephp.annotatedNew%
             templateBind: %typephp.templateBind%
             allowReturnOnlyTemplates: %typephp.allowReturnOnlyTemplates%
+        tags:
+            - phpstan.ignoreErrorExtension
 
 conditionalTags:
     TypePHP\PHPStan\PhpDoc\SingleArgKeyValueTypeNodeResolverExtension:
@@ -82,5 +84,3 @@ conditionalTags:
         phpstan.functionParameterClosureTypeExtension: %typephp.templateBind%
         phpstan.methodParameterClosureTypeExtension: %typephp.templateBind%
         phpstan.staticMethodParameterClosureTypeExtension: %typephp.templateBind%
-    TypePHP\PHPStan\Ignore\TypePHPIgnoreErrorExtension:
-        phpstan.ignoreErrorExtension: true
