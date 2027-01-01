@@ -58,8 +58,12 @@ jobs:
         run: composer validate --strict
 
       - name: Skip Laravel Pint on non-lint PHP versions
-        if: matrix.php != '8.6'
+        if: matrix.php != '8.5'
         run: composer remove --dev laravel/pint --no-update --no-interaction
+
+      - name: Ignore dev-only PHPUnit advisory on PHP 8.1 (required by Pest 2.34.x)
+        if: matrix.php == '8.1'
+        run: composer config --json --merge policy.advisories.ignore-id '{"PKSA-z3gr-8qht-p93v":"PHP 8.1 CI only: Pest 2.34.x requires PHPUnit <10.5.62; coverage is disabled"}'
 
       - name: Install dependencies (prefer stable)
         if: matrix.dependencies == 'stable'
