@@ -1,0 +1,9 @@
+includes:
+    - ../../../extension.neon
+
+parameters:
+    level: max
+    typephp:
+        annotatedNew: false
+        templateBind: false
+        singleArgKeyValueShorthand: false
