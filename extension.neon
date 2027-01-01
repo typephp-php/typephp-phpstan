@@ -1,0 +1,71 @@
+parameters:
+    typephp:
+        annotatedNew: true
+        templateBind: true
+        singleArgKeyValueShorthand: true
+        respectTypePhpIgnore: false
+
+parametersSchema:
+    typephp: structure([
+        annotatedNew: bool()
+        templateBind: bool()
+        singleArgKeyValueShorthand: bool()
+        respectTypePhpIgnore: bool()
+    ])
+
+services:
+    -
+        class: TypePHP\PHPStan\Ast\TypePHPAnnotationVisitor
+        arguments:
+            annotatedNew: %typephp.annotatedNew%
+            templateBind: %typephp.templateBind%
+            respectTypePhpIgnore: %typephp.respectTypePhpIgnore%
+        tags:
+            - phpstan.parser.richParserNodeVisitor
+
+    - TypePHP\PHPStan\Parser\InlineVarExtractor
+    - TypePHP\PHPStan\Parser\TemplateBindParser
+    - TypePHP\PHPStan\Resolver\ScopeTypeResolver
+    - TypePHP\PHPStan\Resolver\AnnotatedNewResolver
+    - TypePHP\PHPStan\Resolver\TemplateBindResolver
+    - TypePHP\PHPStan\Rule\ArgumentTypeValidator
+
+    -
+        class: TypePHP\PHPStan\PhpDoc\SingleArgKeyValueTypeNodeResolverExtension
+        arguments:
+            enabled: %typephp.singleArgKeyValueShorthand%
+
+    -
+        class: TypePHP\PHPStan\Type\TypePHPExpressionTypeResolverExtension
+        arguments:
+            annotatedNew: %typephp.annotatedNew%
+            templateBind: %typephp.templateBind%
+        tags:
+            - phpstan.broker.expressionTypeResolverExtension
+
+    -
+        class: TypePHP\PHPStan\Rule\AnnotatedNewRule
+
+    -
+        class: TypePHP\PHPStan\Rule\TemplateBindRule
+
+    -
+        class: TypePHP\PHPStan\Rule\TemplateBindOnNewRule
+
+    -
+        class: TypePHP\PHPStan\Ignore\TypePHPIgnoreErrorExtension
+        arguments:
+            annotatedNew: %typephp.annotatedNew%
+            templateBind: %typephp.templateBind%
+
+conditionalTags:
+    TypePHP\PHPStan\PhpDoc\SingleArgKeyValueTypeNodeResolverExtension:
+        phpstan.phpDoc.typeNodeResolverExtension: %typephp.singleArgKeyValueShorthand%
+    TypePHP\PHPStan\Rule\AnnotatedNewRule:
+        phpstan.rules.rule: %typephp.annotatedNew%
+    TypePHP\PHPStan\Rule\TemplateBindRule:
+        phpstan.rules.rule: %typephp.templateBind%
+    TypePHP\PHPStan\Rule\TemplateBindOnNewRule:
+        phpstan.rules.rule: %typephp.templateBind%
+    TypePHP\PHPStan\Ignore\TypePHPIgnoreErrorExtension:
+        phpstan.ignoreErrorExtension: true
