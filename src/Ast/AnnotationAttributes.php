@@ -49,4 +49,10 @@ final class AnnotationAttributes
      * True when NEW_VAR_DOC came from a local variable assignment  @var Box<int> $box  $box = new Box(...)).
      */
     public const NEW_VAR_FROM_LOCAL_ASSIGN = 'typephp_phpstan_new_var_from_local_assign';
+
+    /**
+     * Maps root variable names (without `$`) to their active persistent `@var` contract:
+     * array<string, array{docText: string, declaredVarName: string}>
+     */
+    public const PERSISTENT_VAR_CHECKS = 'typephp_phpstan_persistent_var_checks';
 }

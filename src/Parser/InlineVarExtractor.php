@@ -73,6 +73,40 @@ final class InlineVarExtractor
     }
 
     /**
+     * Extracts all `@var` / `@psalm-var` / `@phpstan-var` tags from a docblock.
+     * Returns a map of `targetVarName => declaredVarName` (`''` when the tag itself is unnamed).
+     *
+     * @return array<string, string>
+     */
+    public static function extractAllVarTags(string $docText, string $defaultVarName = ''): array
+    {
+        $result = [];
+
+        try {
+            $normalized = preg_replace('/^\/\*\*(?=\S)/', '/** ', ltrim($docText)) ?? $docText;
+            $normalized = preg_replace('/(?<=\S)\*\/$/', ' */', rtrim($normalized)) ?? $normalized;
+
+            [$parser, $lexer] = self::getComponents();
+            $phpDocNode = $parser->parse(new TokenIterator($lexer->tokenize($normalized)));
+
+            foreach (['@var', '@psalm-var', '@phpstan-var'] as $tagName) {
+                foreach ($phpDocNode->getVarTagValues($tagName) as $tag) {
+                    $vName = ltrim($tag->variableName, '$');
+                    if ($vName !== '') {
+                        $result[$vName] = $vName;
+                    } elseif ($defaultVarName !== '' && ! isset($result[$defaultVarName])) {
+                        $result[$defaultVarName] = '';
+                    }
+                }
+            }
+        } catch (Throwable) {
+            return [];
+        }
+
+        return $result;
+    }
+
+    /**
      * @return array{PhpDocParser, Lexer}
      */
     private static function getComponents(): array
