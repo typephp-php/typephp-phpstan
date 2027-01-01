@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.1', '8.2', '8.3', '8.4', '8.5']
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
         dependencies: ['stable']
         include:
           - php: '8.1'
@@ -54,8 +54,12 @@ jobs:
             ${{ runner.os }}-php-${{ matrix.php }}-
 
       - name: Validate composer.json
-        if: matrix.php == '8.4' && matrix.dependencies == 'stable'
+        if: matrix.php == '8.6' && matrix.dependencies == 'stable'
         run: composer validate --strict
+
+      - name: Skip Laravel Pint on non-lint PHP versions
+        if: matrix.php != '8.6'
+        run: composer remove --dev laravel/pint --no-update --no-interaction
 
       - name: Install dependencies (prefer stable)
         if: matrix.dependencies == 'stable'
@@ -66,11 +70,11 @@ jobs:
         run: composer update --prefer-dist --no-interaction --no-progress --prefer-lowest
 
       - name: Check code style (Pint)
-        if: matrix.php == '8.4' && matrix.dependencies == 'stable'
+        if: matrix.php == '8.5' && matrix.dependencies == 'stable'
         run: vendor/bin/pint --test
 
       - name: Run static analysis (PHPStan)
-        if: matrix.dependencies == 'stable'
+        if: matrix.php == '8.5' && matrix.dependencies == 'stable'
         run: vendor/bin/phpstan analyse --no-progress
 
       - name: Run tests (Pest)
