@@ -258,27 +258,22 @@ final class GenericInvoker
  */
 function testRemainingEdgeCases(callable $genericClosure, array $ints): void
 {
-    // new static() + subclass inheritance
     /** @template-bind <int> */
     $sub = SubFluentBox::create();
     assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\SubFluentBox<int>', $sub);
 
-    // F-bound polymorphism
     /** @template-bind <Score> */
     $best = maxComparable(new Score(), new Score());
     assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\Score', $best);
 
-    // Named arguments (reordered) + wildcard
     /** @template-bind <int|string, *> */
     $named = namedPair(second: 'hello', first: 1);
     assertType("array{first: int|string, second: 'hello'}", $named);
 
-    // Variadic + unpacked args
     /** @template-bind <int|string> */
     $variadic = collectAll(1, 2, ...$ints);
     assertType('list<int|string>', $variadic);
 
-    // Generic closure & invokable object
     /** @template-bind <int|string> */
     $fromClosure = $genericClosure(1);
     assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<int|string>', $fromClosure);
@@ -288,7 +283,6 @@ function testRemainingEdgeCases(callable $genericClosure, array $ints): void
     $fromInvoker = $invoker(1);
     assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<float|int>', $fromInvoker);
 
-    // Nested @template-bind calls & inline @var new inside @template-bind
     /** @template-bind <FluentBox<int|string>> */
     $nestedBind = identity(/** @template-bind <int|string> */ FluentBox::create());
     assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<int|string>', $nestedBind);
@@ -297,28 +291,23 @@ function testRemainingEdgeCases(callable $genericClosure, array $ints): void
     $nestedNew = identity(/** @var FluentBox<int|string> */ new FluentBox(1));
     assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<int|string>', $nestedNew);
 
-    // Chained calls with multiple inline @template-bind annotations
     $chainedBinds = FluentBox::/** @template-bind <int> */ create()->/** @template-bind <string> */ getOr('fallback');
     assertType('int|string', $chainedBinds);
 
-    // Stacked comments on one statement
     /** @template-bind <bool> */
     /** @var FluentBox<bool> $stacked */
     $stacked = FluentBox::create();
     assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<bool>', $stacked);
 
-    // Trait method @template-bind
     /** @var GenericContainer<int> $container */
     $container = new GenericContainer();
     $fromTrait = $container->/** @template-bind <Score> */ boxForClass(Score::class);
     assertType('TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\FluentBox<TypePHP\PHPStan\Tests\Fixtures\Type\EdgeCases\Score>', $fromTrait);
 
-    // Omitted trailing template locks U to specialized default `= T` (int|string)
     /** @template-bind <int|string> */
     $defaultLocked = pairWithDefault(1, 'ok');
     assertType('array{int|string, int|string}', $defaultLocked);
 
-    // Explicit `*` wildcard opts out of default `= T` and infers U from argument
     /** @template-bind <int, *> */
     $wildcardOptOut = pairWithDefault(1, 'hello');
     assertType("array{int, 'hello'}", $wildcardOptOut);

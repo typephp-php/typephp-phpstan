@@ -62,7 +62,6 @@ function consume(mixed $value): void
 
 function testRule(): void
 {
-    // Valid cases
     consume(/** @var Shelter<Dog> */ new Shelter(new Dog()));
     consume(/** @var Box<int> */ new Box(42));
     consume(/** @var AnimalMap<Dog> */ new AnimalMap(['a' => new Dog()]));

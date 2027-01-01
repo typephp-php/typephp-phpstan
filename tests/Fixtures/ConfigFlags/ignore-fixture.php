@@ -35,7 +35,6 @@ function consume(mixed $value): void
 
 function testIgnored(): void
 {
-    // Both would violate bounds/args unless respectTypePhpIgnore is true
     consume(/** @typephp-ignore @var Box<int> */ new Box('ignored'));
 
     /**

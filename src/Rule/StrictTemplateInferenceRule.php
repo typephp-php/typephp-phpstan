@@ -105,7 +105,6 @@ final class StrictTemplateInferenceRule implements Rule
 
         $lastParameter = $parameters[$paramCount - 1];
 
-        // Pass 1: TypePHP pre-inference (arrays/iterables, generic objects, shapes, callables).
         /** @var array<string, Type> $boundTypes */
         $boundTypes = [];
         /** @var array<int, true> $preInferredArgIndices */
@@ -132,7 +131,6 @@ final class StrictTemplateInferenceRule implements Rule
 
             $argType = $scope->getType($arg->value);
             if ($argType->isArray()->yes() && $argType->isIterableAtLeastOnce()->no()) {
-                // TypePHP skips pre-inference on empty arrays (`count($arr) === 0`).
                 continue;
             }
 
@@ -163,7 +161,6 @@ final class StrictTemplateInferenceRule implements Rule
             }
         }
 
-        // Pass 2: Sequential first-argument binding and validation matching TypePHP ParamChecker.
         $fallbackLine = $node->getStartLine();
         $errors = [];
 
@@ -250,7 +247,6 @@ final class StrictTemplateInferenceRule implements Rule
                 continue;
             }
 
-            // Non-bare parameter (e.g. `list<T>` or `Box<T>`) appearing after `T` was already bound by another parameter.
             if (isset($preInferredArgIndices[$index]) || $boundTypes === []) {
                 continue;
             }

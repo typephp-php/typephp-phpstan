@@ -198,13 +198,9 @@ final class AnnotatedNewResolver
         $activeList = $matchedClassReflection->typeMapToList($activeMap);
 
         if ($matchedClassReflection->getName() === $instantiatedName) {
-            // Returning $matchedType directly preserves GenericObjectType variances as well as
-            // GenericStaticType for `/** @var static<U> */ new static()`.
             return [$matchedType, $activeMap];
         }
 
-        // Interface or parent generic @var (e.g. `/** @var BoxInterface<string> */ new Box()`):
-        // reverse-project the interface's generic args onto the concrete class's declared templates.
         if ($instantiatedClass->isGeneric() && $activeList !== []) {
             $declaredMap = $instantiatedClass->getTemplateTypeMap();
             $unspecialized = new GenericObjectType(

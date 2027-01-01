@@ -82,7 +82,6 @@ final class Box
  */
 function testClosureParameterInference(array $ints, mixed $enclosingVal): void
 {
-    // Function call (Closure & ArrowFunction)
     /** @template-bind <int> */
     apply(static function ($x): void {
         assertType('int', $x);
@@ -91,21 +90,18 @@ function testClosureParameterInference(array $ints, mixed $enclosingVal): void
     /** @template-bind <string|null> */
     apply(static fn ($x) => assertType('string|null', $x));
 
-    // Wildcard `*` inferred from non-closure argument `$ints` + explicit `U = string`
     /** @template-bind <*, string> */
     eachWithContext($ints, static function ($item, $ctx): void {
         assertType('int', $item);
         assertType('string', $ctx);
     });
 
-    // Omitted trailing default locks U to `= T` (int)
     /** @template-bind <int> */
     applyPairWithDefault(static function ($a, $b): void {
         assertType('int', $a);
         assertType('int', $b);
     });
 
-    // Instance method on generic Box<int> combining class template T + method template U
     /** @var Box<int> $box */
     $box = new Box();
     $box->/** @template-bind <string> */ combine(static function ($t, $u): void {
@@ -113,18 +109,15 @@ function testClosureParameterInference(array $ints, mixed $enclosingVal): void
         assertType('string', $u);
     });
 
-    // Static method call
     Box::/** @template-bind <bool> */ withValue(static function ($v): void {
         assertType('bool', $v);
     });
 
-    // Enclosing template preserved as opaque argument strategy
     /** @template-bind <T> */
     apply(static function ($x): void {
         assertType('T (function TypePHP\PHPStan\Tests\Fixtures\Type\TemplateBindClosure\testClosureParameterInference(), argument)', $x);
     });
 
-    // Return type inferred cleanly from closure typed via @template-bind
     /** @template-bind <int|string, *> */
     $result = transform(1, static fn ($x) => $x);
     assertType('int|string', $result);

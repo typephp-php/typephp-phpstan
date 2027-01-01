@@ -30,8 +30,6 @@ final class TypePHPIgnoreErrorExtension implements IgnoreErrorExtension
             return false;
         }
 
-        // 0. Allow return-only @template declarations (e.g. `Box::empty()`, `emptyList()`)
-        //    since callers can bind them explicitly with @template-bind <...>.
         if (
             $this->templateBind
             && $this->allowReturnOnlyTemplates
@@ -40,8 +38,6 @@ final class TypePHPIgnoreErrorExtension implements IgnoreErrorExtension
             return true;
         }
 
-        // 1. Suppress misplaced/unnamed @var errors on statements consumed by an inline generic `new`
-        //    (e.g. `/** @var Box<int> */ $this->box = new Box();` or `/** @var Box<int> */ (new Box())->add(1);`).
         if ($this->annotatedNew && $node->getAttribute(AnnotationAttributes::CONSUMED_VAR_STMT) === true) {
             if (
                 $identifier === 'varTag.noVariable'
@@ -62,8 +58,6 @@ final class TypePHPIgnoreErrorExtension implements IgnoreErrorExtension
             }
         }
 
-        // 2. Suppress PHPStan's `argument.templateType` ("Unable to resolve the template type T...")
-        //    when `T` was explicitly bound via `@template-bind` or inline `@var` on `new`.
         if ($identifier === 'argument.templateType') {
             $templateName = $this->extractUnresolvedTemplateName($error->getMessage());
             if ($templateName === null) {

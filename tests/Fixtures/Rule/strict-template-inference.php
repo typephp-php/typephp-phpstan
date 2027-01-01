@@ -140,41 +140,32 @@ function nullableVariadic(mixed ...$values): void
  */
 function testStrictInference(array $strings): void
 {
-    // Valid cases
     combineSameType(1, 2, 3, 4);
     combineSameType(1.5, 2);
     combineSameType(new Animal(), new Dog());
     combineSameType([1, 2], ['a']);
-    combineBounded(new Dog(), new Cat()); // Bounded non-F-bounded function widens in TypePHP
-    containsItem([1, 'a'], 'ok'); // Mixed array pre-infers int|string
+    combineBounded(new Dog(), new Cat());
+    containsItem([1, 'a'], 'ok');
     nullableVariadic(null, 1, null, 2);
 
     /** @template-bind <int|string> */
     combineSameType(1, 2, 'explicitly-widened');
 
-    // Invalid: unbounded variadic rejects second type
     combineSameType(1, 2, 3, 4, 'not_an_int'); // @case: variadic-mismatch
 
-    // Invalid: unbounded variadic rejects Dog then Animal (sub -> super)
     combineSameType(new Dog(), new Animal()); // @case: sub-then-super
 
-    // Invalid: F-bounded function does not widen
     combineFBounded(new ScoreA(), new ScoreB()); // @case: f-bound-no-widen
 
-    // Invalid: class-level template on constructor NEVER widens, even with upper bound
     new BoundedPair(new Dog(), new Cat()); // @case: ctor-no-widen
 
-    // Invalid: array pre-inference binds T = int, rejecting string needle
     containsItem([1, 2, 3], 'oops'); // @case: array-preinfer-mismatch
 
-    // Invalid: generic object pre-inference binds T = int, rejecting string
     /** @var Box<int> $intBox */
     $intBox = new Box(1);
     putInBox($intBox, 'oops'); // @case: object-preinfer-mismatch
 
-    // Invalid: nullable variadic skips leading null, binds T = int, rejects string
     nullableVariadic(null, 1, 'oops'); // @case: nullable-variadic-mismatch
 
-    // Invalid: unpacked variadic after bound T = int
     combineSameType(1, ...$strings); // @case: unpacked-variadic-mismatch
 }

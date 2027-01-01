@@ -151,7 +151,6 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         }
 
         if ($expr instanceof Node\Expr\Assign || $expr instanceof Node\Expr\AssignOp || $expr instanceof Node\Expr\AssignRef) {
-            // Non-variable assignment: `$this->box = new Box()`, `$arr[] = new Box()`, or `(new Box())->prop = 1`
             if ($expr->expr instanceof Node\Expr\New_) {
                 if ($this->attachNewVarDoc($expr->expr, $doc, chainOnly: false)) {
                     $node->setAttribute(AnnotationAttributes::CONSUMED_VAR_STMT, true);
@@ -321,8 +320,6 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
             $comment = $this->findTemplateBindComment($node->name);
         }
 
-        // Inline comment right before `$obj->method()` or `Foo::method()` inside expressions
-        // attaches to `$node->var` or `$node->class` in PHP-Parser.
         if (
             $comment === null
             && ($node instanceof Node\Expr\MethodCall || $node instanceof Node\Expr\NullsafeMethodCall)

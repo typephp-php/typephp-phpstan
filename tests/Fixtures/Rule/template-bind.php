@@ -61,7 +61,6 @@ function nonGeneric(int $x): int
 
 function testRule(): void
 {
-    // Valid
     /** @template-bind <int> */
     identity(1);
 

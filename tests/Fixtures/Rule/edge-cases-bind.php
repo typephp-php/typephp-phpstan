@@ -155,7 +155,6 @@ final class Caller
      */
     public function run(mixed $enclosingVal, callable $genericClosure, array $strings): void
     {
-        // Valid cases
         /** @template-bind <Payload> */
         identity(['id' => 1, 'name' => 'Ada']);
         /** @template-bind <T> */
@@ -170,30 +169,24 @@ final class Caller
         /** @template-bind <int, *> */
         pairWithDefault(1, 'ok');
 
-        // Invalid: imported alias arg mismatch
         /** @template-bind <Payload> */
         identity(['id' => 0, 'name' => 'Ada']); // @case: imported-alias-arg
 
-        // Invalid: enclosing @template T mismatch (passing string where T expected)
         /** @template-bind <T> */
         identity('not-T'); // @case: enclosing-template-arg
 
-        // Invalid: F-bound violation
         /** @template-bind <BadComparable> */
         maxComparable(new BadComparable(), new BadComparable()); // @case: f-bound-violation
 
-        // Invalid: skipped optional named arg mismatch
         /** @template-bind <int, string> */
         namedOptional(second: 123); // @case: named-optional-mismatch
 
-        // Invalid: variadic direct + unpacked mismatch
         /** @template-bind <int> */
         collectAll(1, 'bad'); // @case: variadic-direct-mismatch
 
         /** @template-bind <int> */
         collectAll(...$strings); // @case: variadic-unpacked-mismatch
 
-        // Invalid: generic closure + invokable object mismatch
         /** @template-bind <int> */
         $genericClosure('wrong'); // @case: generic-closure-mismatch
 
@@ -201,14 +194,11 @@ final class Caller
         /** @template-bind <int> */
         $invoker('wrong'); // @case: invokable-mismatch
 
-        // Invalid: trait method class-string<T> mismatch
         $this->/** @template-bind <Score> */ acceptClass(BadComparable::class); // @case: trait-class-string-mismatch
 
-        // Invalid: unknown class in @template-bind
         /** @template-bind <NoSuchClass> */
         identity(1); // @case: unknown-class
 
-        // Invalid: omitted trailing template locks U to default `= T` (int), rejecting string
         /** @template-bind <int> */
         pairWithDefault(1, 'not-int'); // @case: omitted-default-locked
     }

@@ -161,8 +161,6 @@ final class TemplateBindResolver
 
         $explicitMap = new TemplateTypeMap($explicitBoundTypes);
 
-        // Scope-aware substitution locks only the callee's own templates without touching
-        // enclosing caller templates (even if they share the same template name, e.g. `T`).
         $remainingMap = new TemplateTypeMap(array_map(
             static fn (Type $t): Type => TemplateTypeSubstitutor::substitute($t, $explicitMap, $declaredTemplateMap),
             $remainingTemplates,
@@ -223,7 +221,6 @@ final class TemplateBindResolver
         $mergedMap = new TemplateTypeMap($mergedTypes);
         $remainingResolvedMap = new TemplateTypeMap($remainingResolvedTypes);
 
-        // Validate upper bounds (supporting F-bounds and cross-template bounds via $mergedMap).
         foreach ($declaredTemplateList as [$templateName, $templateType]) {
             if (! isset($explicitBoundTypes[$templateName])) {
                 continue;
@@ -254,16 +251,11 @@ final class TemplateBindResolver
             }
         }
 
-        // $finalVariant->getReturnType() already has $explicitMap substituted; only substitute
-        // remaining wildcard/default templates and resolve callee-scoped templates to bounds.
-        $specializedReturnType = TemplateTypeSubstitutor::toArgument(
-            TypeUtils::resolveLateResolvableTypes(
-                TemplateTypeSubstitutor::resolveToBounds(
-                    TemplateTypeSubstitutor::substitute($finalVariant->getReturnType(), $remainingResolvedMap, $declaredTemplateMap),
-                    $declaredTemplateMap,
-                ),
+        $specializedReturnType = TypeUtils::resolveLateResolvableTypes(
+            TemplateTypeSubstitutor::resolveToBounds(
+                TemplateTypeSubstitutor::substitute($finalVariant->getReturnType(), $remainingResolvedMap, $declaredTemplateMap),
+                $declaredTemplateMap,
             ),
-            $scope,
         );
 
         if ($nullsafeCanBeNull) {
@@ -547,7 +539,6 @@ final class TemplateBindResolver
             if (\array_key_exists($index, $parsed->args)) {
                 $rawArg = $parsed->args[$index];
                 if ($rawArg === null) {
-                    // Explicit `*` wildcard — leave for normal argument inference even if a default exists.
                     $remainingTemplates[$templateName] = $templateType;
 
                     continue;
@@ -590,8 +581,6 @@ final class TemplateBindResolver
                 continue;
             }
 
-            // Omitted trailing slot: matches TypePHP ParamChecker::applyExplicitTemplateBinds() —
-            // lock to declared specialized default if present (and resolved), otherwise infer normally.
             $defaultType = $templateType->getDefault();
             if ($defaultType !== null && ! self::isUnspecializedDefault($templateType, $defaultType)) {
                 $appliedMap = new TemplateTypeMap($explicitBoundTypes);
