@@ -201,8 +201,8 @@ parameters:
 
 ## Known Limitations
 
-- **Untyped closure parameter inference from `@template-bind`**: For arbitrary callees (`/** @template-bind <int> */ apply(fn ($x) => ...)`), PHPStan analyzes the closure body before expression type resolvers run, so `$x` will not be narrowed inside the closure body from `@template-bind` alone. Typed closure parameters and return types are still checked against the bound callable signature.
-- **Inline closure `@template` docblocks**: PHPStan does not parse `@template` tags attached directly to closure expressions; use typed `callable<T>(T): U` annotations or invokable `__invoke` classes instead.
+- **Closure parameter inference on nullsafe & variable callables**: For `FuncCall`, `MethodCall`, and `StaticCall`, `TemplateBindParameterClosureTypeExtension` narrows untyped closure/arrow-function parameters directly from `@template-bind` (including `*` wildcards inferred from non-closure arguments and locked omitted defaults). PHPStan's `ParameterClosureTypeExtension` hooks are not invoked for `NullsafeMethodCall` (`$obj?->apply(fn ($x) => ...)`) or variable callable invocations (`$fn(fn ($x) => ...)`).
+- **Inline closure `@template` docblocks**: PHPStan does not parse `@template` tags attached directly to closure expressions and use typed `callable<T>(T): U` annotations or invokable `__invoke` classes instead.
 
 ## Development
 

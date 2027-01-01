@@ -39,3 +39,26 @@ it('catches downstream and call-site violations cleanly in full level-max PHPSta
         FixtureLineLocator::lineOf($fixture, 'template-bind-on-new') => ['typephp.templateBind.onNew'],
     ]);
 });
+
+it('catches invalid operations on untyped closure parameters inferred from @template-bind', function (): void {
+    $fixture = __DIR__ . '/../Fixtures/EndToEnd/closure-bind-invalid.php';
+
+    $result = PhpStanProcessRunner::analyse(
+        __DIR__ . '/../Fixtures/EndToEnd/phpstan.neon',
+        $fixture,
+    );
+
+    expect($result['internalErrors'])->toBe([]);
+    expect($result['exitCode'])->toBe(1);
+
+    $identifiersByLine = [];
+    foreach ($result['errors'] as $error) {
+        $identifiersByLine[$error['line']][] = $error['identifier'];
+    }
+
+    expect($identifiersByLine)->toBe([
+        FixtureLineLocator::lineOf($fixture, 'func-closure-param') => ['argument.type'],
+        FixtureLineLocator::lineOf($fixture, 'method-closure-param') => ['argument.type'],
+        FixtureLineLocator::lineOf($fixture, 'static-closure-param') => ['argument.type'],
+    ]);
+});

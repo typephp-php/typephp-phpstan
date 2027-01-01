@@ -47,6 +47,8 @@ services:
         tags:
             - phpstan.broker.expressionTypeResolverExtension
 
+    - TypePHP\PHPStan\Type\TemplateBindParameterClosureTypeExtension
+
     -
         class: TypePHP\PHPStan\Rule\AnnotatedNewRule
 
@@ -76,5 +78,9 @@ conditionalTags:
         phpstan.rules.rule: %typephp.templateBind%
     TypePHP\PHPStan\Rule\StrictTemplateInferenceRule:
         phpstan.rules.rule: %typephp.strictTemplateInference%
+    TypePHP\PHPStan\Type\TemplateBindParameterClosureTypeExtension:
+        phpstan.functionParameterClosureTypeExtension: %typephp.templateBind%
+        phpstan.methodParameterClosureTypeExtension: %typephp.templateBind%
+        phpstan.staticMethodParameterClosureTypeExtension: %typephp.templateBind%
     TypePHP\PHPStan\Ignore\TypePHPIgnoreErrorExtension:
         phpstan.ignoreErrorExtension: true
