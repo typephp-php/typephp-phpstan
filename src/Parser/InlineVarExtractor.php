@@ -15,6 +15,7 @@ use Throwable;
 final class InlineVarExtractor
 {
     private static ?PhpDocParser $phpDocParser = null;
+
     private static ?Lexer $lexer = null;
 
     public static function hasTypePhpIgnoreTag(string $docText): bool

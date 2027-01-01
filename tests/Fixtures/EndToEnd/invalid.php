@@ -9,12 +9,16 @@ namespace TypePHP\PHPStan\Tests\Fixtures\EndToEnd\Invalid;
  */
 final class Box
 {
-    /** @param T|null $value */
+    /**
+     * @param T|null $value
+     */
     public function __construct(private mixed $value = null)
     {
     }
 
-    /** @param T $value */
+    /**
+     * @param T $value
+     */
     public function set(mixed $value): void
     {
         $this->value = $value;
@@ -22,6 +26,7 @@ final class Box
 
     /**
      * @template U
+     *
      * @return Box<U>
      */
     public static function empty(): self

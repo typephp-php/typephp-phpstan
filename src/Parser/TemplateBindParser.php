@@ -25,7 +25,9 @@ final class TemplateBindParser
     ];
 
     private PhpDocParser $phpDocParser;
+
     private TypeParser $typeParser;
+
     private Lexer $lexer;
 
     /**
@@ -44,7 +46,7 @@ final class TemplateBindParser
 
     public function parseDocString(string $docText): ?ParsedTemplateBind
     {
-        if (array_key_exists($docText, $this->cache)) {
+        if (\array_key_exists($docText, $this->cache)) {
             return $this->cache[$docText];
         }
 
@@ -89,7 +91,7 @@ final class TemplateBindParser
                 $tagName,
                 null,
                 [],
-                sprintf('Tag %s must specify at least one type argument inside <...>.', $tagName),
+                \sprintf('Tag %s must specify at least one type argument inside <...>.', $tagName),
             );
         }
 
@@ -102,7 +104,7 @@ final class TemplateBindParser
                 $tagName,
                 $inner,
                 [],
-                sprintf('Invalid type argument list in %s <%s>: %s', $tagName, $inner, $e->getMessage()),
+                \sprintf('Invalid type argument list in %s <%s>: %s', $tagName, $inner, $e->getMessage()),
             );
         }
 
@@ -111,7 +113,7 @@ final class TemplateBindParser
                 $tagName,
                 $inner,
                 [],
-                sprintf('Tag %s must specify at least one type argument inside <...>.', $tagName),
+                \sprintf('Tag %s must specify at least one type argument inside <...>.', $tagName),
             );
         }
 
@@ -163,7 +165,7 @@ final class TemplateBindParser
             ];
         }
 
-        $len = strlen($trimmed);
+        $len = \strlen($trimmed);
         $depth = 0;
         $inQuote = null;
 
@@ -173,22 +175,26 @@ final class TemplateBindParser
             if ($inQuote !== null) {
                 if ($ch === '\\' && $i + 1 < $len) {
                     $i++;
+
                     continue;
                 }
                 if ($ch === $inQuote) {
                     $inQuote = null;
                 }
+
                 continue;
             }
 
             if ($ch === '\'' || $ch === '"') {
                 $inQuote = $ch;
+
                 continue;
             }
 
             if ($ch === '<') {
                 if ($i + 1 < $len && $trimmed[$i + 1] === '=') {
                     $i++;
+
                     continue;
                 }
                 $depth++;

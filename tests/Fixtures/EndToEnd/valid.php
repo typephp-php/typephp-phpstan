@@ -9,12 +9,16 @@ namespace TypePHP\PHPStan\Tests\Fixtures\EndToEnd\Valid;
  */
 final class Box
 {
-    /** @param T|null $value */
+    /**
+     * @param T|null $value
+     */
     public function __construct(private mixed $value = null)
     {
     }
 
-    /** @param T $value */
+    /**
+     * @param T $value
+     */
     public function set(mixed $value): void
     {
         $this->value = $value;
@@ -22,6 +26,7 @@ final class Box
 
     /**
      * @template U
+     *
      * @return Box<U>
      */
     public static function empty(): self
@@ -37,7 +42,9 @@ final class Box
  */
 final class Map
 {
-    /** @param TValue $value */
+    /**
+     * @param TValue $value
+     */
     public function put(int|string $key, mixed $value): void
     {
     }
@@ -52,7 +59,9 @@ function acceptIntBox(Box $box): void
 
 final class Holder
 {
-    /** @var Box<int> */
+    /**
+     * @var Box<int>
+     */
     public Box $box;
 
     public function __construct()

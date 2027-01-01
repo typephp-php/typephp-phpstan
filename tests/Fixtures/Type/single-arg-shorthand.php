@@ -14,6 +14,7 @@ final class Map
 {
     /**
      * @param TKey $key
+     *
      * @return TValue|null
      */
     public function get(int|string $key): mixed
@@ -23,6 +24,7 @@ final class Map
 
     /**
      * @template V
+     *
      * @return Map<V>
      */
     public static function empty(): self
@@ -37,13 +39,17 @@ final class Map
  */
 final class IntKeyedMap
 {
-    /** @return K */
+    /**
+     * @return K
+     */
     public function firstKey(): int
     {
         return 0;
     }
 
-    /** @return V|null */
+    /**
+     * @return V|null
+     */
     public function firstValue(): mixed
     {
         return null;

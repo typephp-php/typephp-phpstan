@@ -41,7 +41,7 @@ final class TemplateBindResolver
         }
 
         $docText = $node->getAttribute(AnnotationAttributes::TEMPLATE_BIND_DOC);
-        if (! is_string($docText) || $docText === '') {
+        if (! \is_string($docText) || $docText === '') {
             return null;
         }
 
@@ -78,7 +78,7 @@ final class TemplateBindResolver
 
         $callArgs = $node->getArgs();
         $selected = ParametersAcceptorSelector::selectFromArgs($scope, $callArgs, $rawVariants, $namedVariants);
-        $originalVariant = count($rawVariants) === 1
+        $originalVariant = \count($rawVariants) === 1
             ? $rawVariants[0]
             : ($selected instanceof ResolvedFunctionVariant ? $selected->getOriginalParametersAcceptor() : $selected);
 
@@ -107,7 +107,7 @@ final class TemplateBindResolver
                 specializedReturnType: null,
                 errors: [[
                     'identifier' => 'typephp.templateBind.notGeneric',
-                    'message' => sprintf(
+                    'message' => \sprintf(
                         'Tag %s cannot be applied to %s because it declares no @template parameters.',
                         $parsed->tagName,
                         $calleeLabel,
@@ -117,13 +117,13 @@ final class TemplateBindResolver
         }
 
         $errors = [];
-        $providedCount = count($parsed->args);
-        $declaredCount = count($declaredTemplateList);
+        $providedCount = \count($parsed->args);
+        $declaredCount = \count($declaredTemplateList);
 
         if ($providedCount > $declaredCount) {
             $errors[] = [
                 'identifier' => 'typephp.templateBind.tooManyTypes',
-                'message' => sprintf(
+                'message' => \sprintf(
                     'Tag %s specifies %d type %s for %s, but only %d @template %s declared.',
                     $parsed->tagName,
                     $providedCount,
@@ -141,14 +141,14 @@ final class TemplateBindResolver
         $remainingTemplates = [];
 
         foreach ($declaredTemplateList as $index => [$templateName, $templateType]) {
-            if (array_key_exists($index, $parsed->args) && $parsed->args[$index] !== null) {
+            if (\array_key_exists($index, $parsed->args) && $parsed->args[$index] !== null) {
                 $rawArg = $parsed->args[$index];
                 $resolvedArgType = $this->scopeTypeResolver->resolveTypeString($rawArg, $scope);
 
                 if ($resolvedArgType instanceof ErrorType) {
                     $errors[] = [
                         'identifier' => 'typephp.templateBind.unresolvableType',
-                        'message' => sprintf(
+                        'message' => \sprintf(
                             'Type argument #%d (%s) in %s for template %s of %s could not be resolved.',
                             $index + 1,
                             $rawArg,
@@ -158,6 +158,7 @@ final class TemplateBindResolver
                         ),
                     ];
                     $remainingTemplates[$templateName] = $templateType;
+
                     continue;
                 }
 
@@ -165,7 +166,7 @@ final class TemplateBindResolver
                     if (! $this->reflectionProvider->hasClass($referencedClass)) {
                         $errors[] = [
                             'identifier' => 'typephp.templateBind.unknownClass',
-                            'message' => sprintf(
+                            'message' => \sprintf(
                                 'Tag %s references unknown class %s.',
                                 $parsed->tagName,
                                 $referencedClass,
@@ -254,7 +255,7 @@ final class TemplateBindResolver
                 $verbosity = VerbosityLevel::getRecommendedLevelByType($resolvedBound, $boundArg);
                 $errors[] = [
                     'identifier' => 'typephp.templateBind.bound',
-                    'message' => sprintf(
+                    'message' => \sprintf(
                         'Type %s in %s does not satisfy upper bound %s of template %s in %s.',
                         $boundArg->describe($verbosity),
                         $parsed->tagName,
@@ -309,7 +310,7 @@ final class TemplateBindResolver
                 $fn = $this->reflectionProvider->getFunction($node->name, $scope);
 
                 return [
-                    'label' => sprintf('function %s()', $fn->getName()),
+                    'label' => \sprintf('function %s()', $fn->getName()),
                     'variants' => array_values($fn->getVariants()),
                     'namedVariants' => $fn->getNamedArgumentsVariants() !== null ? array_values($fn->getNamedArgumentsVariants()) : null,
                     'nullsafeCanBeNull' => false,
@@ -328,7 +329,7 @@ final class TemplateBindResolver
             }
 
             return [
-                'label' => sprintf('callable %s', $callableType->describe(VerbosityLevel::typeOnly())),
+                'label' => \sprintf('callable %s', $callableType->describe(VerbosityLevel::typeOnly())),
                 'variants' => array_values($acceptors),
                 'namedVariants' => null,
                 'nullsafeCanBeNull' => false,
@@ -355,7 +356,7 @@ final class TemplateBindResolver
             }
 
             return [
-                'label' => sprintf('method %s::%s()', $method->getDeclaringClass()->getDisplayName(), $method->getName()),
+                'label' => \sprintf('method %s::%s()', $method->getDeclaringClass()->getDisplayName(), $method->getName()),
                 'variants' => array_values($method->getVariants()),
                 'namedVariants' => $method->getNamedArgumentsVariants() !== null ? array_values($method->getNamedArgumentsVariants()) : null,
                 'nullsafeCanBeNull' => $nullsafeCanBeNull,
@@ -376,7 +377,7 @@ final class TemplateBindResolver
         $declaringClass = $method->getDeclaringClass();
 
         return [
-            'label' => sprintf('static method %s::%s()', $declaringClass->getDisplayName(), $method->getName()),
+            'label' => \sprintf('static method %s::%s()', $declaringClass->getDisplayName(), $method->getName()),
             'variants' => array_values($method->getVariants()),
             'namedVariants' => $method->getNamedArgumentsVariants() !== null ? array_values($method->getNamedArgumentsVariants()) : null,
             'nullsafeCanBeNull' => false,

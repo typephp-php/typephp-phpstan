@@ -30,7 +30,7 @@ final class ScopeTypeResolver
     public function resolveUnnamedVarDoc(string $docText, Scope $scope): ?Type
     {
         $contextKey = $this->buildContextKey($scope, $docText);
-        if (array_key_exists($contextKey, $this->docVarCache)) {
+        if (\array_key_exists($contextKey, $this->docVarCache)) {
             return $this->docVarCache[$contextKey];
         }
 
@@ -55,7 +55,7 @@ final class ScopeTypeResolver
         }
 
         foreach ($varTags as $key => $varTag) {
-            if (is_int($key) || $key === '') {
+            if (\is_int($key) || $key === '') {
                 return $this->docVarCache[$contextKey] = $varTag->getType();
             }
         }

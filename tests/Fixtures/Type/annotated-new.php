@@ -11,23 +11,29 @@ use function PHPStan\Testing\assertType;
  */
 interface BoxInterface
 {
-    /** @return T|null */
+    /**
+     * @return T|null
+     */
     public function get(): mixed;
 }
 
 /**
  * @template T
+ *
  * @implements BoxInterface<T>
  */
 final class Box implements BoxInterface
 {
-    /** @param T|null $value */
+    /**
+     * @param T|null $value
+     */
     public function __construct(private mixed $value = null)
     {
     }
 
     /**
      * @param T $value
+     *
      * @return $this
      */
     public function set(mixed $value): self
@@ -37,7 +43,9 @@ final class Box implements BoxInterface
         return $this;
     }
 
-    /** @return T|null */
+    /**
+     * @return T|null
+     */
     public function get(): mixed
     {
         return $this->value;
@@ -46,7 +54,9 @@ final class Box implements BoxInterface
 
 /**
  * @template T
+ *
  * @param Box<T> $box
+ *
  * @return Box<T>
  */
 function passthrough(Box $box): Box

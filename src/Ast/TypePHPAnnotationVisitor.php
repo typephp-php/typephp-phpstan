@@ -29,6 +29,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 
     /**
      * @param array<Node> $nodes
+     *
      * @return array<Node>|null
      */
     public function beforeTraverse(array $nodes): ?array
@@ -363,7 +364,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
     private function findUnnamedVarDoc(Node $node): ?Doc
     {
         $comments = $node->getComments();
-        for ($i = count($comments) - 1; $i >= 0; $i--) {
+        for ($i = \count($comments) - 1; $i >= 0; $i--) {
             $comment = $comments[$i];
             if (! ($comment instanceof Doc) || $this->isClaimed($comment)) {
                 continue;
@@ -389,7 +390,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
     private function findTemplateBindComment(Node $node): ?Comment
     {
         $comments = $node->getComments();
-        for ($i = count($comments) - 1; $i >= 0; $i--) {
+        for ($i = \count($comments) - 1; $i >= 0; $i--) {
             $comment = $comments[$i];
             if ($this->isClaimed($comment)) {
                 continue;

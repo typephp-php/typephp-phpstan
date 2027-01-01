@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace TypePHP\PHPStan\Type;
 
-use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PHPStan\Analyser\Scope;
 use PHPStan\Type\ExpressionTypeResolverExtension;
@@ -32,13 +31,14 @@ final class TypePHPExpressionTypeResolverExtension implements ExpressionTypeReso
 
     public function getType(Expr $expr, Scope $scope): ?Type
     {
-        if ($this->annotatedNew && $expr instanceof Node\Expr\New_ && $expr->getAttribute(AnnotationAttributes::NEW_VAR_DOC) !== null) {
+        if ($this->annotatedNew && $expr instanceof Expr\New_ && $expr->getAttribute(AnnotationAttributes::NEW_VAR_DOC) !== null) {
             $id = spl_object_id($expr);
             if (isset($this->resolving[$id])) {
                 return null;
             }
 
             $this->resolving[$id] = true;
+
             try {
                 $resolution = $this->annotatedNewResolver->resolve($expr, $scope);
 
@@ -51,10 +51,10 @@ final class TypePHPExpressionTypeResolverExtension implements ExpressionTypeReso
         if (
             $this->templateBind
             && (
-                $expr instanceof Node\Expr\FuncCall
-                || $expr instanceof Node\Expr\MethodCall
-                || $expr instanceof Node\Expr\NullsafeMethodCall
-                || $expr instanceof Node\Expr\StaticCall
+                $expr instanceof Expr\FuncCall
+                || $expr instanceof Expr\MethodCall
+                || $expr instanceof Expr\NullsafeMethodCall
+                || $expr instanceof Expr\StaticCall
             )
             && $expr->getAttribute(AnnotationAttributes::TEMPLATE_BIND_DOC) !== null
         ) {
@@ -64,6 +64,7 @@ final class TypePHPExpressionTypeResolverExtension implements ExpressionTypeReso
             }
 
             $this->resolving[$id] = true;
+
             try {
                 $resolution = $this->templateBindResolver->resolve($expr, $scope);
 

@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace TypePHP\PHPStan\Tests\Fixtures\Rule\TemplateBind;
 
-class Animal {}
-class Dog extends Animal {}
-class Car {}
+class Animal
+{
+}
+class Dog extends Animal
+{
+}
+class Car
+{
+}
 
 /**
  * @template T
+ *
  * @param T $value
+ *
  * @return T
  */
 function identity(mixed $value): mixed
@@ -20,7 +28,9 @@ function identity(mixed $value): mixed
 
 /**
  * @template T of Animal
+ *
  * @param T $animal
+ *
  * @return T
  */
 function adopt(Animal $animal): Animal
@@ -31,8 +41,10 @@ function adopt(Animal $animal): Animal
 /**
  * @template T
  * @template U of T
+ *
  * @param T $base
  * @param U $sub
+ *
  * @return array{0: T, 1: U}
  */
 function related(mixed $base, mixed $sub): array

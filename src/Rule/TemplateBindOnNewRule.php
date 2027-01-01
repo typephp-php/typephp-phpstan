@@ -36,7 +36,7 @@ final class TemplateBindOnNewRule implements Rule
     public function processNode(Node $node, Scope $scope): array
     {
         $docText = $node->getAttribute(AnnotationAttributes::TEMPLATE_BIND_DOC);
-        if (! is_string($docText) || $docText === '') {
+        if (! \is_string($docText) || $docText === '') {
             return [];
         }
 
@@ -49,7 +49,7 @@ final class TemplateBindOnNewRule implements Rule
             : 'ClassName';
 
         return [
-            RuleErrorBuilder::message(sprintf(
+            RuleErrorBuilder::message(\sprintf(
                 'Tag %s cannot be used on object instantiation (new %s); use an inline /** @var %s<%s> */ annotation instead.',
                 $tagName,
                 $shortClass,
@@ -58,7 +58,7 @@ final class TemplateBindOnNewRule implements Rule
             ))
                 ->line($node->getStartLine())
                 ->identifier('typephp.templateBind.onNew')
-                ->tip(sprintf('Replace %s <%s> with /** @var %s<%s> */ directly before new %s(...).', $tagName, $rawArgs, $shortClass, $rawArgs, $shortClass))
+                ->tip(\sprintf('Replace %s <%s> with /** @var %s<%s> */ directly before new %s(...).', $tagName, $rawArgs, $shortClass, $rawArgs, $shortClass))
                 ->build(),
         ];
     }

@@ -6,11 +6,14 @@ namespace TypePHP\PHPStan\Tests\Fixtures\Type\TemplateBind;
 
 use function PHPStan\Testing\assertType;
 
-/** @template T */
+/**
+ * @template T
+ */
 final class Box
 {
     /**
      * @template U
+     *
      * @return Box<U>
      */
     public static function empty(): self
@@ -20,7 +23,9 @@ final class Box
 
     /**
      * @template U
+     *
      * @param U $default
+     *
      * @return T|U
      */
     public function getOr(mixed $default): mixed
@@ -31,7 +36,9 @@ final class Box
 
 /**
  * @template T
+ *
  * @param T $value
+ *
  * @return T
  */
 function identity(mixed $value): mixed
@@ -42,8 +49,10 @@ function identity(mixed $value): mixed
 /**
  * @template TFirst
  * @template TSecond
+ *
  * @param TFirst $a
  * @param TSecond $b
+ *
  * @return array{0: TFirst, 1: TSecond}
  */
 function pair(mixed $a, mixed $b): array
@@ -53,8 +62,10 @@ function pair(mixed $a, mixed $b): array
 
 /**
  * @template T
+ *
  * @param bool $strict
  * @param T $value
+ *
  * @return ($strict is true ? T : T|null)
  */
 function maybeValue(bool $strict, mixed $value): mixed

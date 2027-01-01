@@ -88,7 +88,7 @@ final class SingleArgKeyValueTypeNodeResolverExtension implements TypeNodeResolv
 
     public function resolve(TypeNode $typeNode, NameScope $nameScope): ?Type
     {
-        if (! $this->enabled || ! ($typeNode instanceof GenericTypeNode) || count($typeNode->genericTypes) !== 1) {
+        if (! $this->enabled || ! ($typeNode instanceof GenericTypeNode) || \count($typeNode->genericTypes) !== 1) {
             return null;
         }
 
@@ -122,6 +122,7 @@ final class SingleArgKeyValueTypeNodeResolverExtension implements TypeNodeResolv
         }
 
         $this->resolvingClasses[$className] = true;
+
         try {
             $classReflection = $reflectionProvider->getClass($className);
             if (! $classReflection->isGeneric()) {
@@ -133,7 +134,7 @@ final class SingleArgKeyValueTypeNodeResolverExtension implements TypeNodeResolv
             unset($this->resolvingClasses[$className]);
         }
 
-        if (count($templateTypes) !== 2) {
+        if (\count($templateTypes) !== 2) {
             return null;
         }
 

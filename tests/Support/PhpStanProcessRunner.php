@@ -15,7 +15,7 @@ final class PhpStanProcessRunner
      */
     public static function analyse(string $configPath, string $fixturePath): array
     {
-        $phpstanBin = dirname(__DIR__, 2) . '/vendor/bin/phpstan';
+        $phpstanBin = \dirname(__DIR__, 2) . '/vendor/bin/phpstan';
         $command = [
             PHP_BINARY,
             $phpstanBin,
@@ -32,8 +32,8 @@ final class PhpStanProcessRunner
             2 => ['pipe', 'w'],
         ];
 
-        $process = proc_open($command, $descriptors, $pipes, dirname(__DIR__, 2));
-        if (! is_resource($process)) {
+        $process = proc_open($command, $descriptors, $pipes, \dirname(__DIR__, 2));
+        if (! \is_resource($process)) {
             throw new RuntimeException('Failed to spawn PHPStan subprocess.');
         }
 
@@ -45,14 +45,14 @@ final class PhpStanProcessRunner
 
         $exitCode = proc_close($process);
 
-        if (! is_string($stdout) || trim($stdout) === '') {
-            throw new RuntimeException(sprintf('PHPStan produced empty JSON output (exit %d): %s', $exitCode, (string) $stderr));
+        if (! \is_string($stdout) || trim($stdout) === '') {
+            throw new RuntimeException(\sprintf('PHPStan produced empty JSON output (exit %d): %s', $exitCode, (string) $stderr));
         }
 
         /** @var array{files?: array<string, array{messages: list<array{line?: int, message: string, identifier?: string}>}>}|null $decoded */
         $decoded = json_decode($stdout, true);
-        if (! is_array($decoded)) {
-            throw new RuntimeException(sprintf('Invalid JSON from PHPStan: %s (stderr: %s)', $stdout, (string) $stderr));
+        if (! \is_array($decoded)) {
+            throw new RuntimeException(\sprintf('Invalid JSON from PHPStan: %s (stderr: %s)', $stdout, (string) $stderr));
         }
 
         $errors = [];

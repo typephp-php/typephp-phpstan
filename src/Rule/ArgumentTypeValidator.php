@@ -32,6 +32,7 @@ final class ArgumentTypeValidator
      *
      * @param list<Node\Arg> $rawArgs
      * @param array<string, Type> $explicitlyBoundTemplates
+     *
      * @return list<IdentifierRuleError>
      */
     public function validate(
@@ -53,7 +54,7 @@ final class ArgumentTypeValidator
         }
 
         $parameters = $originalVariant->getParameters();
-        $paramCount = count($parameters);
+        $paramCount = \count($parameters);
         if ($paramCount === 0) {
             return [];
         }
@@ -95,10 +96,10 @@ final class ArgumentTypeValidator
             if (! $accepts->result) {
                 $verbosity = VerbosityLevel::getRecommendedLevelByType($specializedParamType, $argType);
                 $paramLabel = $param->getName() !== ''
-                    ? sprintf('#%d $%s', $index + 1, $param->getName())
-                    : sprintf('#%d', $index + 1);
+                    ? \sprintf('#%d $%s', $index + 1, $param->getName())
+                    : \sprintf('#%d', $index + 1);
 
-                $builder = RuleErrorBuilder::message(sprintf(
+                $builder = RuleErrorBuilder::message(\sprintf(
                     'Parameter %s of %s expects %s, %s given.',
                     $paramLabel,
                     $calleeLabel,
@@ -106,7 +107,8 @@ final class ArgumentTypeValidator
                     $argType->describe($verbosity),
                 ))
                     ->line($arg->getStartLine())
-                    ->identifier($identifier);
+                    ->identifier($identifier)
+                ;
 
                 if ($accepts->reasons !== []) {
                     $builder = $builder->acceptsReasonsTip($accepts->reasons);
