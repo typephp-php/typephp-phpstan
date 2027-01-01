@@ -20,32 +20,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
      */
     private array $claimedCommentPositions = [];
 
-    /**
-     * Lexical stack of active persistent `@var` contracts per frame:
-     * varName => array{docText: string, declaredVarName: string}
-     *
-     * @var list<array<string, array{docText: string, declaredVarName: string}>>
-     */
-    private array $varScopeStack = [[]];
-
-    /**
-     * Tracks which scope frames are isolated boundaries (functions, methods, closures).
-     *
-     * @var list<bool>
-     */
-    private array $varIsolatedStack = [false];
-
-    /**
-     * @var list<bool>
-     */
-    private array $ifScopeStack = [];
-
-    /**
-     * @var list<bool>
-     */
-    private array $tryCatchScopeStack = [];
-
-    private int $varDepth = 0;
+    private VarScopeTracker $varScopeTracker;
 
     /**
      * Tracks variable names declared on an outer Stmt\Expression's Assign/AssignRef so the
@@ -61,6 +36,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         private readonly bool $respectTypePhpIgnore = false,
         private readonly bool $persistentVar = true,
     ) {
+        $this->varScopeTracker = new VarScopeTracker();
     }
 
     /**
@@ -71,11 +47,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
     public function beforeTraverse(array $nodes): ?array
     {
         $this->claimedCommentPositions = [];
-        $this->varScopeStack = [[]];
-        $this->varIsolatedStack = [false];
-        $this->ifScopeStack = [];
-        $this->tryCatchScopeStack = [];
-        $this->varDepth = 0;
+        $this->varScopeTracker->reset();
         $this->declaringAssignSkipMap = [];
 
         return null;
@@ -84,7 +56,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
     public function enterNode(Node $node): ?Node
     {
         if ($this->persistentVar) {
-            $this->enterPersistentVarScope($node);
+            $this->varScopeTracker->enterNode($node);
         }
 
         if ($node instanceof Node\Stmt\Expression) {
@@ -192,144 +164,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
             unset($this->declaringAssignSkipMap[spl_object_id($node->expr)]);
         }
 
-        if ($node instanceof Node\Stmt\ElseIf_ || $node instanceof Node\Stmt\Else_) {
-            $this->popVarScope();
-        } elseif ($node instanceof Node\Stmt\If_) {
-            $wasActive = $this->ifScopeStack !== [] ? array_pop($this->ifScopeStack) : false;
-            if ($wasActive) {
-                $this->popVarScope();
-            }
-        } elseif ($node instanceof Node\Stmt\Catch_ || $node instanceof Node\Stmt\Finally_) {
-            $this->popVarScope();
-        } elseif ($node instanceof Node\Stmt\TryCatch) {
-            $wasActive = $this->tryCatchScopeStack !== [] ? array_pop($this->tryCatchScopeStack) : false;
-            if ($wasActive) {
-                $this->popVarScope();
-            }
-        }
-
-        if (
-            $node instanceof Node\Stmt\Function_
-            || $node instanceof Node\Stmt\ClassMethod
-            || $node instanceof Node\Expr\Closure
-            || $this->isSoftScopeBoundary($node)
-        ) {
-            $this->popVarScope();
-        }
-
-        return null;
-    }
-
-    private function enterPersistentVarScope(Node $node): void
-    {
-        if ($node instanceof Node\Stmt\Function_ || $node instanceof Node\Stmt\ClassMethod) {
-            $this->pushVarScope(isolated: true);
-
-            return;
-        }
-
-        if ($node instanceof Node\Expr\Closure) {
-            $captured = [];
-            foreach ($node->uses as $use) {
-                if (\is_string($use->var->name)) {
-                    $existing = $this->getActiveVarContract($use->var->name);
-                    if ($existing !== null) {
-                        $captured[$use->var->name] = $existing;
-                    }
-                }
-            }
-
-            $this->pushVarScope(isolated: true, initialBindings: $captured);
-
-            return;
-        }
-
-        if ($this->isSoftScopeBoundary($node)) {
-            $this->pushVarScope(isolated: false);
-
-            return;
-        }
-
-        if ($node instanceof Node\Stmt\If_) {
-            $this->pushVarScope(isolated: false);
-            $this->ifScopeStack[] = true;
-
-            return;
-        }
-
-        if ($node instanceof Node\Stmt\ElseIf_ || $node instanceof Node\Stmt\Else_) {
-            if ($this->ifScopeStack !== [] && end($this->ifScopeStack)) {
-                $this->popVarScope();
-                array_pop($this->ifScopeStack);
-                $this->ifScopeStack[] = false;
-            }
-            $this->pushVarScope(isolated: false);
-
-            return;
-        }
-
-        if ($node instanceof Node\Stmt\TryCatch) {
-            $this->pushVarScope(isolated: false);
-            $this->tryCatchScopeStack[] = true;
-
-            return;
-        }
-
-        if ($node instanceof Node\Stmt\Catch_ || $node instanceof Node\Stmt\Finally_) {
-            if ($this->tryCatchScopeStack !== [] && end($this->tryCatchScopeStack)) {
-                $this->popVarScope();
-                array_pop($this->tryCatchScopeStack);
-                $this->tryCatchScopeStack[] = false;
-            }
-            $this->pushVarScope(isolated: false);
-        }
-    }
-
-    private function isSoftScopeBoundary(Node $node): bool
-    {
-        return $node instanceof Node\Expr\ArrowFunction
-            || $node instanceof Node\Stmt\Block
-            || $node instanceof Node\Stmt\Foreach_
-            || $node instanceof Node\Stmt\While_
-            || $node instanceof Node\Stmt\For_
-            || $node instanceof Node\Stmt\Do_
-            || $node instanceof Node\Stmt\Case_
-            || $node instanceof Node\MatchArm;
-    }
-
-    /**
-     * @param array<string, array{docText: string, declaredVarName: string}> $initialBindings
-     */
-    private function pushVarScope(bool $isolated, array $initialBindings = []): void
-    {
-        $this->varDepth++;
-        $this->varScopeStack[] = $isolated ? $initialBindings : $this->varScopeStack[$this->varDepth - 1];
-        $this->varIsolatedStack[] = $isolated;
-    }
-
-    private function popVarScope(): void
-    {
-        if ($this->varDepth > 0) {
-            array_pop($this->varScopeStack);
-            array_pop($this->varIsolatedStack);
-            $this->varDepth--;
-        }
-    }
-
-    /**
-     * @return array{docText: string, declaredVarName: string}|null
-     */
-    private function getActiveVarContract(string $varName): ?array
-    {
-        for ($i = $this->varDepth; $i >= 0; $i--) {
-            if (isset($this->varScopeStack[$i][$varName])) {
-                return $this->varScopeStack[$i][$varName];
-            }
-
-            if ($this->varIsolatedStack[$i]) {
-                break;
-            }
-        }
+        $this->varScopeTracker->leaveNode($node);
 
         return null;
     }
@@ -358,10 +193,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
             }
 
             foreach (InlineVarExtractor::extractAllVarTags($text, $defaultVarName) as $targetVar => $declaredVar) {
-                $this->varScopeStack[$this->varDepth][$targetVar] = [
-                    'docText' => $text,
-                    'declaredVarName' => $declaredVar,
-                ];
+                $this->varScopeTracker->registerVarContract($targetVar, $text, $declaredVar);
                 $registered[$targetVar] = true;
             }
         }
@@ -377,8 +209,12 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 
         /** @var array<string, array{docText: string, declaredVarName: string}> $checks */
         $checks = [];
+        /** @var list<array{kind: 'var_type'|'var_member'|'prop'|'prop_dim'|'static_prop'|'static_prop_dim', sourceKey: string|null, label: string, docText: string|null, declaredVarName: string|null, rootVar: string|null, className: string|null, propName: string|null, chain: list<array{kind: 'dim'|'prop', dimKind: 'append'|'int'|'string'|'var'|'dynamic', dimValue: int|string|null}>, isPeer?: bool}> $refChecks */
+        $refChecks = [];
         /** @var list<string> $varsToUnregister */
         $varsToUnregister = [];
+        /** @var list<string> $sourceKeysToDetach */
+        $sourceKeysToDetach = [];
 
         foreach ($node->vars as $varExpr) {
             if ($varExpr instanceof Node\Expr\Variable) {
@@ -391,10 +227,21 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 
             $rootVar = $this->extractMutationRootVariable($varExpr);
             if ($rootVar !== null) {
-                $contract = $this->getActiveVarContract($rootVar);
+                $contract = $this->varScopeTracker->getActiveVarContract($rootVar);
                 if ($contract !== null) {
                     $checks[$rootVar] = $contract;
                 }
+
+                foreach ($this->varScopeTracker->getAliasConstraintsForVar($rootVar) as $constraint) {
+                    if ($constraint['kind'] === 'var_type' || $constraint['kind'] === 'prop' || $constraint['kind'] === 'static_prop') {
+                        $refChecks[] = $constraint;
+                    }
+                }
+            }
+
+            $sourceKey = $this->varScopeTracker->computeSourceKey($varExpr);
+            if ($sourceKey !== null) {
+                $sourceKeysToDetach[] = $sourceKey;
             }
         }
 
@@ -402,8 +249,16 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
             $node->setAttribute(AnnotationAttributes::PERSISTENT_VAR_CHECKS, $checks);
         }
 
+        if ($refChecks !== []) {
+            $node->setAttribute(AnnotationAttributes::PERSISTENT_REF_CHECKS, $refChecks);
+        }
+
         foreach ($varsToUnregister as $varName) {
-            unset($this->varScopeStack[$this->varDepth][$varName]);
+            $this->varScopeTracker->unregisterVar($varName);
+        }
+
+        foreach ($sourceKeysToDetach as $sourceKey) {
+            $this->varScopeTracker->detachSourceKey($sourceKey);
         }
     }
 
@@ -442,6 +297,8 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         $skipVars = $this->declaringAssignSkipMap[spl_object_id($node)] ?? [];
         /** @var array<string, array{docText: string, declaredVarName: string}> $checks */
         $checks = [];
+        /** @var list<array{kind: 'var_type'|'var_member'|'prop'|'prop_dim'|'static_prop'|'static_prop_dim', sourceKey: string|null, label: string, docText: string|null, declaredVarName: string|null, rootVar: string|null, className: string|null, propName: string|null, chain: list<array{kind: 'dim'|'prop', dimKind: 'append'|'int'|'string'|'var'|'dynamic', dimValue: int|string|null}>, isPeer?: bool}> $refChecks */
+        $refChecks = [];
 
         if ($node instanceof Node\Expr\Assign && ($target instanceof Node\Expr\List_ || $target instanceof Node\Expr\Array_)) {
             foreach ($this->collectDestructuredVariableNames($target) as $varName) {
@@ -449,26 +306,57 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
                     continue;
                 }
 
-                $contract = $this->getActiveVarContract($varName);
+                $contract = $this->varScopeTracker->getActiveVarContract($varName);
                 if ($contract !== null) {
                     $checks[$varName] = $contract;
+                }
+
+                foreach ($this->varScopeTracker->getAliasConstraintsForVar($varName) as $constraint) {
+                    $refChecks[] = $constraint;
                 }
             }
         } else {
             $rootVar = $this->extractMutationRootVariable($target);
-            if ($rootVar !== null) {
-                $isWholeReassign = $target instanceof Node\Expr\Variable;
-                if (! ($isWholeReassign && isset($skipVars[$rootVar]))) {
-                    $contract = $this->getActiveVarContract($rootVar);
-                    if ($contract !== null) {
-                        $checks[$rootVar] = $contract;
+            $isWholeReassign = $target instanceof Node\Expr\Variable;
+
+            if ($rootVar !== null && ! ($isWholeReassign && isset($skipVars[$rootVar]))) {
+                $contract = $this->varScopeTracker->getActiveVarContract($rootVar);
+                if ($contract !== null) {
+                    $checks[$rootVar] = $contract;
+                }
+
+                if (! ($node instanceof Node\Expr\AssignRef && $isWholeReassign)) {
+                    foreach ($this->varScopeTracker->getAliasConstraintsForVar($rootVar) as $constraint) {
+                        $refChecks[] = $constraint;
                     }
+                }
+            }
+
+            if (! ($node instanceof Node\Expr\AssignRef) && ! $isWholeReassign) {
+                foreach ($this->varScopeTracker->getPeerConstraintsForExpr($target) as $peer) {
+                    $peer['isPeer'] = true;
+                    $refChecks[] = $peer;
                 }
             }
         }
 
         if ($checks !== []) {
             $node->setAttribute(AnnotationAttributes::PERSISTENT_VAR_CHECKS, $checks);
+        }
+
+        if ($refChecks !== []) {
+            $node->setAttribute(AnnotationAttributes::PERSISTENT_REF_CHECKS, $refChecks);
+        }
+
+        if ($node instanceof Node\Expr\AssignRef) {
+            $this->varScopeTracker->handleAssignRef($target, $node->expr);
+        } elseif ($node instanceof Node\Expr\Assign && $target instanceof Node\Expr\Variable && \is_string($target->name) && $target->name !== 'this') {
+            $this->varScopeTracker->onVarMutated($target->name);
+            if ($node->expr instanceof Node\Expr\New_ && $node->expr->class instanceof Node\Name) {
+                $this->varScopeTracker->registerInferredClass($target->name, $this->varScopeTracker->resolveClassName($node->expr->class));
+            } else {
+                $this->varScopeTracker->unregisterInferredClass($target->name);
+            }
         }
     }
 

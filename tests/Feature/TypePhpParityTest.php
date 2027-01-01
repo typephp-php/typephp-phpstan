@@ -40,4 +40,7 @@ it('rejects invalid code on the exact same line in both TypePHP runtime and PHPS
     'strict first-arg template inference without @template-bind' => ['invalid-strict-variadic.php', 'strict-variadic', 'typephp.templateInference.argument'],
     'named @var on local assignment validating constructor list<T>' => ['invalid-local-var-ctor.php', 'local-var-ctor', 'typephp.annotatedNew.argument'],
     'persistent @var reassignment' => ['invalid-persistent-var.php', 'persistent-var-reassign', 'typephp.persistentVar.assign'],
+    'by-reference variable alias' => ['invalid-ref-var-alias.php', 'ref-var-alias', 'typephp.persistentVar.assign'],
+    'by-reference shape element alias' => ['invalid-ref-shape-elem.php', 'ref-shape-elem', 'typephp.persistentVar.assign'],
+    'by-reference object property alias' => ['invalid-ref-prop-alias.php', 'ref-prop-alias', 'typephp.persistentVar.assign'],
 ]);

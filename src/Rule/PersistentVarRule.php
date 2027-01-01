@@ -13,12 +13,14 @@ use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\NullableTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\ObjectShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\UnionTypeNode;
+use PHPStan\Reflection\ExtendedPropertyReflection;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantIntegerType;
+use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -87,36 +89,29 @@ final class PersistentVarRule implements Rule
 
         /** @var array<string, array{docText: string, declaredVarName: string}>|null $checks */
         $checks = $node->getAttribute(AnnotationAttributes::PERSISTENT_VAR_CHECKS);
-        if (! \is_array($checks) || $checks === []) {
+        /** @var list<array{kind: 'var_type'|'var_member'|'prop'|'prop_dim'|'static_prop'|'static_prop_dim', sourceKey: string|null, label: string, docText: string|null, declaredVarName: string|null, rootVar: string|null, className: string|null, propName: string|null, chain: list<array{kind: 'dim'|'prop', dimKind: 'append'|'int'|'string'|'var'|'dynamic', dimValue: int|string|null}>, isPeer?: bool}>|null $refChecks */
+        $refChecks = $node->getAttribute(AnnotationAttributes::PERSISTENT_REF_CHECKS);
+
+        $hasChecks = \is_array($checks) && $checks !== [];
+        $hasRefChecks = \is_array($refChecks) && $refChecks !== [];
+
+        if (! $hasChecks && ! $hasRefChecks) {
             return [];
         }
 
+        $safeChecks = $hasChecks ? $checks : [];
+        $safeRefChecks = $hasRefChecks ? $refChecks : [];
+
         if ($node instanceof Node\Stmt\Unset_) {
-            return $this->processUnset($node, $checks, $scope);
+            return $this->processUnset($node, $safeChecks, $safeRefChecks, $scope);
         }
 
         if ($node instanceof Node\Expr\Assign && ($node->var instanceof Node\Expr\Array_ || $node->var instanceof Node\Expr\List_)) {
             $rhsType = $scope->getType($node->expr);
             $errors = [];
-            $this->validateDestructuring($node->var, $rhsType, $checks, $scope, $node->getStartLine(), $errors);
+            $this->validateDestructuring($node->var, $rhsType, $safeChecks, $scope, $node->getStartLine(), $errors);
 
             return $errors;
-        }
-
-        $chainInfo = $this->extractMemberChain($node->var);
-        if ($chainInfo === null) {
-            return [];
-        }
-
-        $varName = $chainInfo['rootVar'];
-        if (! isset($checks[$varName])) {
-            return [];
-        }
-
-        $contract = $checks[$varName];
-        $expected = $this->scopeTypeResolver->resolveVarDoc($contract['docText'], $scope, $contract['declaredVarName']);
-        if ($expected === null || $expected instanceof ErrorType) {
-            return [];
         }
 
         $newValueType = $this->computeNewValueType($node, $scope);
@@ -124,22 +119,86 @@ final class PersistentVarRule implements Rule
             return [];
         }
 
-        $chain = $chainInfo['chain'];
         $line = $node->getStartLine();
+        $chainInfo = $this->extractMemberChain($node->var);
+        $errors = [];
 
-        if ($chain === []) {
-            return $this->validateDirectAssignment($varName, $expected, $newValueType, $scope, $line);
+        if ($chainInfo !== null) {
+            $varName = $chainInfo['rootVar'];
+            $chain = $chainInfo['chain'];
+
+            if (isset($safeChecks[$varName])) {
+                $contract = $safeChecks[$varName];
+                $expected = $this->scopeTypeResolver->resolveVarDoc($contract['docText'], $scope, $contract['declaredVarName']);
+                if ($expected !== null && ! ($expected instanceof ErrorType)) {
+                    $errors = $chain === []
+                        ? $this->validateDirectAssignment($varName, $expected, $newValueType, $scope, $line)
+                        : $this->validateMemberChainWrite($varName, $expected, $scope->getType($chainInfo['rootNode']), $chain, $newValueType, $scope, $line);
+                }
+            }
         }
 
-        return $this->validateMemberChainWrite($varName, $expected, $scope->getType($chainInfo['rootNode']), $chain, $newValueType, $scope, $line);
+        if ($safeRefChecks !== []) {
+            $seenRefKeys = [];
+            $targetLabel = $chainInfo !== null
+                ? ($chainInfo['chain'] === [] ? '$' . $chainInfo['rootVar'] : '$' . $chainInfo['rootVar'] . $this->formatAstChain($chainInfo['chain']))
+                : $this->formatTargetExpr($node->var);
+
+            foreach ($safeRefChecks as $refConstraint) {
+                $expectedRef = $this->resolveRefConstraintType($refConstraint, $scope);
+                if ($expectedRef === null || $expectedRef instanceof ErrorType) {
+                    continue;
+                }
+
+                $dedupKey = $refConstraint['kind'] . "\0" . $refConstraint['label'] . "\0" . ($refConstraint['isPeer'] ?? false ? '1' : '0') . "\0" . $expectedRef->describe(VerbosityLevel::precise());
+                if (isset($seenRefKeys[$dedupKey])) {
+                    continue;
+                }
+                $seenRefKeys[$dedupKey] = true;
+
+                $isPeer = $refConstraint['isPeer'] ?? false;
+                if (
+                    ! $isPeer
+                    && $chainInfo !== null
+                    && $chainInfo['chain'] !== []
+                    && ($refConstraint['kind'] === 'var_type' || $refConstraint['kind'] === 'prop' || $refConstraint['kind'] === 'static_prop')
+                ) {
+                    $aliasErrors = $this->validateMemberChainWrite(
+                        $chainInfo['rootVar'],
+                        $expectedRef,
+                        $scope->getType($chainInfo['rootNode']),
+                        $chainInfo['chain'],
+                        $newValueType,
+                        $scope,
+                        $line,
+                    );
+                } else {
+                    $aliasErrors = $this->validateDirectAssignmentWithLabel(
+                        $targetLabel,
+                        $refConstraint['label'],
+                        $expectedRef,
+                        $newValueType,
+                        $scope,
+                        $line,
+                    );
+                }
+
+                foreach ($aliasErrors as $aliasErr) {
+                    $errors[] = $aliasErr;
+                }
+            }
+        }
+
+        return $errors;
     }
 
     /**
      * @param array<string, array{docText: string, declaredVarName: string}> $checks
+     * @param list<array{kind: 'var_type'|'var_member'|'prop'|'prop_dim'|'static_prop'|'static_prop_dim', sourceKey: string|null, label: string, docText: string|null, declaredVarName: string|null, rootVar: string|null, className: string|null, propName: string|null, chain: list<array{kind: 'dim'|'prop', dimKind: 'append'|'int'|'string'|'var'|'dynamic', dimValue: int|string|null}>, isPeer?: bool}> $refChecks
      *
      * @return list<IdentifierRuleError>
      */
-    private function processUnset(Node\Stmt\Unset_ $node, array $checks, Scope $scope): array
+    private function processUnset(Node\Stmt\Unset_ $node, array $checks, array $refChecks, Scope $scope): array
     {
         /** @var array<string, list<list<array{0: 'dim'|'prop', 1: Node\Expr|string|null}>>> $grouped */
         $grouped = [];
@@ -157,7 +216,7 @@ final class PersistentVarRule implements Rule
             }
 
             $rootVar = $chainInfo['rootVar'];
-            if (! isset($checks[$rootVar])) {
+            if (! isset($checks[$rootVar]) && $refChecks === []) {
                 continue;
             }
 
@@ -169,20 +228,23 @@ final class PersistentVarRule implements Rule
         $line = $node->getStartLine();
 
         foreach ($grouped as $varName => $chains) {
-            $contract = $checks[$varName];
-            $expected = $this->scopeTypeResolver->resolveVarDoc($contract['docText'], $scope, $contract['declaredVarName']);
-            if ($expected === null || $expected instanceof ErrorType) {
-                continue;
-            }
-
             $currentType = $scope->getType($rootNodes[$varName]);
             $mutated = $currentType;
             $hasArrayChain = false;
+            $expected = null;
+
+            if (isset($checks[$varName])) {
+                $contract = $checks[$varName];
+                $resolvedExpected = $this->scopeTypeResolver->resolveVarDoc($contract['docText'], $scope, $contract['declaredVarName']);
+                if ($resolvedExpected !== null && ! ($resolvedExpected instanceof ErrorType)) {
+                    $expected = $resolvedExpected;
+                }
+            }
 
             foreach ($chains as $chain) {
                 $firstStep = $chain[0];
                 if ($firstStep[0] === 'prop') {
-                    if (\count($chain) === 1 && \is_string($firstStep[1])) {
+                    if ($expected !== null && \count($chain) === 1 && \is_string($firstStep[1])) {
                         $propErr = $this->checkObjectShapePropertyUnset($varName, $expected, $firstStep[1], $line);
                         if ($propErr !== null) {
                             $errors[] = $propErr;
@@ -207,24 +269,58 @@ final class PersistentVarRule implements Rule
                 continue;
             }
 
-            $accepts = $this->ruleLevelHelper->accepts($expected, $mutated, $scope->isDeclareStrictTypes());
-            if (! $accepts->result) {
-                $verbosity = VerbosityLevel::getRecommendedLevelByType($expected, $mutated);
-                $builder = RuleErrorBuilder::message(\sprintf(
-                    'Cannot unset offset on variable $%s (declared as %s): resulting type %s is not accepted.',
-                    $varName,
-                    $expected->describe($verbosity),
-                    $mutated->describe($verbosity),
-                ))
-                    ->line($line)
-                    ->identifier('typephp.persistentVar.unset')
-                ;
+            if ($expected !== null) {
+                $accepts = $this->ruleLevelHelper->accepts($expected, $mutated, $scope->isDeclareStrictTypes());
+                if (! $accepts->result) {
+                    $verbosity = VerbosityLevel::getRecommendedLevelByType($expected, $mutated);
+                    $builder = RuleErrorBuilder::message(\sprintf(
+                        'Cannot unset offset on variable $%s (declared as %s): resulting type %s is not accepted.',
+                        $varName,
+                        $expected->describe($verbosity),
+                        $mutated->describe($verbosity),
+                    ))
+                        ->line($line)
+                        ->identifier('typephp.persistentVar.unset')
+                    ;
 
-                if ($accepts->reasons !== []) {
-                    $builder = $builder->acceptsReasonsTip($accepts->reasons);
+                    if ($accepts->reasons !== []) {
+                        $builder = $builder->acceptsReasonsTip($accepts->reasons);
+                    }
+
+                    $errors[] = $builder->build();
+                }
+            }
+
+            foreach ($refChecks as $refConstraint) {
+                if ($refConstraint['kind'] !== 'var_type' && $refConstraint['kind'] !== 'prop' && $refConstraint['kind'] !== 'static_prop') {
+                    continue;
                 }
 
-                $errors[] = $builder->build();
+                $expectedRef = $this->resolveRefConstraintType($refConstraint, $scope);
+                if ($expectedRef === null || $expectedRef instanceof ErrorType) {
+                    continue;
+                }
+
+                $accepts = $this->ruleLevelHelper->accepts($expectedRef, $mutated, $scope->isDeclareStrictTypes());
+                if (! $accepts->result) {
+                    $verbosity = VerbosityLevel::getRecommendedLevelByType($expectedRef, $mutated);
+                    $builder = RuleErrorBuilder::message(\sprintf(
+                        'Cannot unset offset on variable $%s (via reference alias to %s, declared as %s): resulting type %s is not accepted.',
+                        $varName,
+                        $refConstraint['label'],
+                        $expectedRef->describe($verbosity),
+                        $mutated->describe($verbosity),
+                    ))
+                        ->line($line)
+                        ->identifier('typephp.persistentVar.unset')
+                    ;
+
+                    if ($accepts->reasons !== []) {
+                        $builder = $builder->acceptsReasonsTip($accepts->reasons);
+                    }
+
+                    $errors[] = $builder->build();
+                }
             }
         }
 
@@ -705,5 +801,236 @@ final class PersistentVarRule implements Rule
         }
 
         return null;
+    }
+
+    /**
+     * @param array{
+     *     kind: 'var_type'|'var_member'|'prop'|'prop_dim'|'static_prop'|'static_prop_dim',
+     *     sourceKey: string|null,
+     *     label: string,
+     *     docText: string|null,
+     *     declaredVarName: string|null,
+     *     rootVar: string|null,
+     *     className: string|null,
+     *     propName: string|null,
+     *     chain: list<array{kind: 'dim'|'prop', dimKind: 'append'|'int'|'string'|'var'|'dynamic', dimValue: int|string|null}>,
+     *     isPeer?: bool
+     * } $constraint
+     */
+    private function resolveRefConstraintType(array $constraint, Scope $scope): ?Type
+    {
+        $kind = $constraint['kind'];
+
+        if ($kind === 'var_type') {
+            if ($constraint['docText'] === null || $constraint['declaredVarName'] === null) {
+                return null;
+            }
+
+            return $this->scopeTypeResolver->resolveVarDoc($constraint['docText'], $scope, $constraint['declaredVarName']);
+        }
+
+        if ($kind === 'var_member') {
+            if ($constraint['docText'] === null || $constraint['declaredVarName'] === null) {
+                return null;
+            }
+
+            $rootType = $this->scopeTypeResolver->resolveVarDoc($constraint['docText'], $scope, $constraint['declaredVarName']);
+            if ($rootType === null || $rootType instanceof ErrorType) {
+                return null;
+            }
+
+            return $this->stepConstraintChain($rootType, $constraint['chain'], $scope);
+        }
+
+        if ($constraint['propName'] === null) {
+            return null;
+        }
+
+        $propName = $constraint['propName'];
+
+        if ($kind === 'prop' || $kind === 'prop_dim') {
+            if ($constraint['rootVar'] === null) {
+                return null;
+            }
+
+            $ownerType = $constraint['rootVar'] === 'this'
+                ? ($scope->isInClass() ? $scope->getType(new Node\Expr\Variable('this')) : null)
+                : ($scope->hasVariableType($constraint['rootVar'])->yes() ? $scope->getVariableType($constraint['rootVar']) : null);
+
+            if ($ownerType === null || ! $ownerType->hasInstanceProperty($propName)->yes()) {
+                return null;
+            }
+
+            $propType = $this->extractPropertyType($ownerType->getInstanceProperty($propName, $scope));
+
+            return $kind === 'prop_dim'
+                ? $this->stepConstraintChain($propType, $constraint['chain'], $scope)
+                : $propType;
+        }
+
+        if ($constraint['className'] === null) {
+            return null;
+        }
+
+        $className = ltrim($constraint['className'], '\\');
+        $nameNode = \in_array(strtolower($className), ['self', 'static', 'parent'], true)
+            ? new Node\Name($className)
+            : new Node\Name\FullyQualified($className);
+        $ownerType = $scope->resolveTypeByName($nameNode);
+        if ($ownerType->hasStaticProperty($propName)->yes()) {
+            $propType = $this->extractPropertyType($ownerType->getStaticProperty($propName, $scope));
+        } elseif ($ownerType->hasInstanceProperty($propName)->yes()) {
+            $propType = $this->extractPropertyType($ownerType->getInstanceProperty($propName, $scope));
+        } else {
+            return null;
+        }
+
+        return $kind === 'static_prop_dim'
+            ? $this->stepConstraintChain($propType, $constraint['chain'], $scope)
+            : $propType;
+    }
+
+    /**
+     * @param list<array{kind: 'dim'|'prop', dimKind: 'append'|'int'|'string'|'var'|'dynamic', dimValue: int|string|null}> $chain
+     */
+    private function stepConstraintChain(Type $rootType, array $chain, Scope $scope): ?Type
+    {
+        $current = $rootType;
+
+        foreach ($chain as $step) {
+            if ($step['kind'] === 'prop' && \is_string($step['dimValue'])) {
+                $propName = $step['dimValue'];
+                if ($current->hasInstanceProperty($propName)->yes()) {
+                    $current = $current->getInstanceProperty($propName, $scope)->getReadableType();
+
+                    continue;
+                }
+
+                $objectShape = $this->extractObjectShapeNode($current);
+                if ($objectShape === null) {
+                    return null;
+                }
+
+                $found = null;
+                foreach ($objectShape->items as $item) {
+                    $itemProp = $item->keyName instanceof IdentifierTypeNode
+                        ? $item->keyName->name
+                        : $item->keyName->value;
+
+                    if ($itemProp === $propName) {
+                        $found = $this->scopeTypeResolver->resolveTypeString((string) $item->valueType, $scope);
+
+                        break;
+                    }
+                }
+
+                if ($found === null || $found instanceof ErrorType) {
+                    return null;
+                }
+
+                $current = $found;
+
+                continue;
+            }
+
+            if ($step['dimKind'] === 'int' && \is_int($step['dimValue'])) {
+                $current = $current->getOffsetValueType(new ConstantIntegerType($step['dimValue']));
+            } elseif ($step['dimKind'] === 'string' && \is_string($step['dimValue'])) {
+                $current = $current->getOffsetValueType(new ConstantStringType($step['dimValue']));
+            } elseif ($step['dimKind'] === 'var' && \is_string($step['dimValue']) && $scope->hasVariableType($step['dimValue'])->yes()) {
+                $current = $current->getOffsetValueType($scope->getVariableType($step['dimValue']));
+            } elseif ($current->isIterable()->yes()) {
+                $current = $current->getIterableValueType();
+            } else {
+                return null;
+            }
+        }
+
+        return $current;
+    }
+
+    /**
+     * @return list<IdentifierRuleError>
+     */
+    private function validateDirectAssignmentWithLabel(
+        string $targetLabel,
+        string $aliasLabel,
+        Type $expected,
+        Type $actual,
+        Scope $scope,
+        int $line,
+    ): array {
+        $accepts = $this->ruleLevelHelper->accepts($expected, $actual, $scope->isDeclareStrictTypes());
+        if ($accepts->result) {
+            return [];
+        }
+
+        $verbosity = VerbosityLevel::getRecommendedLevelByType($expected, $actual);
+        $builder = RuleErrorBuilder::message(\sprintf(
+            '%s (via reference alias to %s, declared as %s) cannot be assigned %s.',
+            $targetLabel,
+            $aliasLabel,
+            $expected->describe($verbosity),
+            $actual->describe($verbosity),
+        ))
+            ->line($line)
+            ->identifier('typephp.persistentVar.assign')
+        ;
+
+        if ($accepts->reasons !== []) {
+            $builder = $builder->acceptsReasonsTip($accepts->reasons);
+        }
+
+        return [$builder->build()];
+    }
+
+    /**
+     * @param list<array{0: 'dim'|'prop', 1: Node\Expr|string|null}> $chain
+     */
+    private function formatAstChain(array $chain): string
+    {
+        $out = '';
+        foreach ($chain as [$kind, $part]) {
+            if ($kind === 'prop' && \is_string($part)) {
+                $out .= '->' . $part;
+            } elseif ($part === null) {
+                $out .= '[]';
+            } elseif ($part instanceof Node\Scalar\LNumber) {
+                $out .= '[' . $part->value . ']';
+            } elseif ($part instanceof Node\Scalar\String_) {
+                $out .= "['" . $part->value . "']";
+            } else {
+                $out .= '[*]';
+            }
+        }
+
+        return $out;
+    }
+
+    private function formatTargetExpr(Node\Expr $expr): string
+    {
+        if ($expr instanceof Node\Expr\StaticPropertyFetch && $expr->class instanceof Node\Name && $expr->name instanceof Node\VarLikeIdentifier) {
+            return $expr->class->getLast() . '::$' . $expr->name->toString();
+        }
+
+        if ($expr instanceof Node\Expr\Variable && \is_string($expr->name)) {
+            return '$' . $expr->name;
+        }
+
+        return 'target';
+    }
+
+    private function extractPropertyType(ExtendedPropertyReflection $property): Type
+    {
+        $readableType = $property->getReadableType();
+
+        if ($property->hasPhpDocType()) {
+            $phpDocType = $property->getPhpDocType();
+            if ($readableType->isSuperTypeOf($phpDocType)->yes() && ! $phpDocType->equals($readableType)) {
+                return $phpDocType;
+            }
+        }
+
+        return $readableType;
     }
 }

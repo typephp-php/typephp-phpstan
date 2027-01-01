@@ -55,4 +55,21 @@ final class AnnotationAttributes
      * array<string, array{docText: string, declaredVarName: string}>
      */
     public const PERSISTENT_VAR_CHECKS = 'typephp_phpstan_persistent_var_checks';
+
+    /**
+     * List of reference-alias constraint descriptors attached to a mutation node:
+     * list<array{
+     *     kind: 'var_type'|'var_member'|'prop'|'prop_dim'|'static_prop'|'static_prop_dim',
+     *     sourceKey: string|null,
+     *     label: string,
+     *     docText: string|null,
+     *     declaredVarName: string|null,
+     *     rootVar: string|null,
+     *     className: string|null,
+     *     propName: string|null,
+     *     chain: list<array{kind: 'dim'|'prop', dimKind: 'append'|'int'|'string'|'var'|'dynamic', dimValue: int|string|null}>,
+     *     isPeer?: bool
+     * }>
+     */
+    public const PERSISTENT_REF_CHECKS = 'typephp_phpstan_persistent_ref_checks';
 }
