@@ -154,6 +154,19 @@ By default, PHPStan widens unbounded templates to unions across arguments (`comb
 
 When `allowReturnOnlyTemplates` is enabled (default), PHPStan's `method.templateTypeNotInParameter` and `function.templateTypeNotInParameter` errors are suppressed so factory methods like `Box::empty()` can declare `@template U` solely for `@template-bind` callers.
 
+### 6. Persistent `@var` Enforcement
+
+In TypePHP, `/** @var list<int> $array */` remains active for the entire lexical scope until overridden by another `@var` or cleared with `unset($array)`. Enabled by default (`persistentVar: true`), `PersistentVarRule` enforces that contract across:
+
+- Reassignments (`$array = 'not_a_list'`) and reference assignments (`$array = &$other`)
+- Compound assignments (`+=`, `.=`, `??=`, etc.) and increments/decrements (`++`, `--`)
+- Destructuring (`[$a, $b] = ...`, `list($a, $b) = ...`, nested/associative keys)
+- Array/list/shape dimension writes (including extra keys on sealed shapes) and `object{...}` property writes
+- `unset()` on required shape keys/properties, `list`, `non-empty-list`, and `non-empty-array`
+- Lexical scoping (`if`/`elseif`/`else`/`try`/`catch`/loops) and `Closure` `use ($x)` captures
+
+Set `persistentVar: false` if you prefer PHPStan's default one-shot `@var` narrowing behavior.
+
 ## Configuration
 
 All features are enabled by default except `respectTypePhpIgnore`. Override any flag in your `phpstan.neon`:
@@ -166,6 +179,7 @@ parameters:
         singleArgKeyValueShorthand: true
         allowReturnOnlyTemplates: true
         strictTemplateInference: true
+        persistentVar: true
         respectTypePhpIgnore: false
 ```
 
@@ -176,6 +190,7 @@ parameters:
 | `singleArgKeyValueShorthand` | `true` | Expand `Map<V>` to `Map<DefaultKey, V>` for 2-template key-value generics. |
 | `allowReturnOnlyTemplates` | `true` | Suppress `method.templateTypeNotInParameter` and `function.templateTypeNotInParameter` (requires `templateBind: true`). |
 | `strictTemplateInference` | `true` | Enforce TypePHP's non-widening first-argument template inference. |
+| `persistentVar` | `true` | Enforce lexical-scope persistence on local `@var` annotations across subsequent mutations and `unset()`. |
 | `respectTypePhpIgnore` | `false` | Skip annotations marked with `@typephp-ignore` / `@typephp-disable`. Kept `false` by default so runtime-ignored hot paths can still be verified statically. |
 
 ## Error Identifiers
@@ -198,6 +213,8 @@ parameters:
 | `typephp.templateBind.argument` | Call argument violates a template bound by `@template-bind` (or a locked omitted default). |
 | `typephp.templateBind.onNew` | `@template-bind` used on `new` instead of inline `/** @var Class<...> */`. |
 | `typephp.templateInference.argument` | Argument conflicts with TypePHP's strict first-argument template inference. |
+| `typephp.persistentVar.assign` | Subsequent assignment, compound op, inc/dec, destructuring, dim write, or object-shape write violates an active persistent `@var`. |
+| `typephp.persistentVar.unset` | `unset()` violates an active persistent `@var` (e.g. required shape key/property, `list`, or `non-empty-*`). |
 
 ## Known Limitations
 
