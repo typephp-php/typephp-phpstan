@@ -90,3 +90,14 @@ it('allows heterogeneous instance method calls on unannotated new when strictIns
     expect($result['errors'])->toBe([]);
     expect($result['exitCode'])->toBe(0);
 });
+
+it('restores native argument.type on aliased typestate calls when typestateAliasing is disabled', function (): void {
+    $result = PhpStanProcessRunner::analyse(
+        __DIR__ . '/../Fixtures/ConfigFlags/typestate-aliasing-disabled.neon',
+        __DIR__ . '/../Fixtures/EndToEnd/typestate-aliasing-valid.php',
+    );
+
+    expect($result['internalErrors'])->toBe([]);
+    expect($result['exitCode'])->toBe(1);
+    expect(array_column($result['errors'], 'identifier'))->toContain('argument.type');
+});

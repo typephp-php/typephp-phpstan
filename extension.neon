@@ -6,6 +6,7 @@ parameters:
         allowReturnOnlyTemplates: true
         strictTemplateInference: true
         strictInstanceTemplateLocking: true
+        typestateAliasing: true
         persistentVar: true
         respectTypePhpIgnore: false
 
@@ -17,6 +18,7 @@ parametersSchema:
         allowReturnOnlyTemplates: bool()
         strictTemplateInference: bool()
         strictInstanceTemplateLocking: bool()
+        typestateAliasing: bool()
         persistentVar: bool()
         respectTypePhpIgnore: bool()
     ])
@@ -30,6 +32,7 @@ services:
             respectTypePhpIgnore: %typephp.respectTypePhpIgnore%
             persistentVar: %typephp.persistentVar%
             strictInstanceTemplateLocking: %typephp.strictInstanceTemplateLocking%
+            typestateAliasing: %typephp.typestateAliasing%
         tags:
             - phpstan.parser.richParserNodeVisitor
 
@@ -38,6 +41,7 @@ services:
     - TypePHP\PHPStan\Resolver\ScopeTypeResolver
     - TypePHP\PHPStan\Resolver\AnnotatedNewResolver
     - TypePHP\PHPStan\Resolver\TemplateBindResolver
+    - TypePHP\PHPStan\Resolver\TypestateAliasTracker
     - TypePHP\PHPStan\Rule\ArgumentTypeValidator
 
     -
@@ -68,6 +72,8 @@ services:
 
     - TypePHP\PHPStan\Rule\StrictInstanceTemplateRule
 
+    - TypePHP\PHPStan\Rule\TypestateAliasRule
+
     - TypePHP\PHPStan\Rule\PersistentVarRule
 
     - TypePHP\PHPStan\Rule\PersistentVarParamOutRule
@@ -78,6 +84,7 @@ services:
             annotatedNew: %typephp.annotatedNew%
             templateBind: %typephp.templateBind%
             allowReturnOnlyTemplates: %typephp.allowReturnOnlyTemplates%
+            typestateAliasing: %typephp.typestateAliasing%
         tags:
             - phpstan.ignoreErrorExtension
 
@@ -94,6 +101,8 @@ conditionalTags:
         phpstan.rules.rule: %typephp.strictTemplateInference%
     TypePHP\PHPStan\Rule\StrictInstanceTemplateRule:
         phpstan.rules.rule: %typephp.strictInstanceTemplateLocking%
+    TypePHP\PHPStan\Rule\TypestateAliasRule:
+        phpstan.rules.rule: %typephp.typestateAliasing%
     TypePHP\PHPStan\Rule\PersistentVarRule:
         phpstan.rules.rule: %typephp.persistentVar%
     TypePHP\PHPStan\Rule\PersistentVarParamOutRule:

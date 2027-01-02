@@ -115,4 +115,44 @@ final class AnnotationAttributes
      * array{instanceId: int, framePath: non-empty-list<int>, seq: int}
      */
     public const INSTANCE_TEMPLATE_ESCAPE = 'typephp_phpstan_instance_template_escape';
+
+    /**
+     * Descriptor for a method call on a tracked local instance that may carry `@phpstan-self-out`:
+     * array{instanceId: int, framePath: non-empty-list<int>, seq: int, varName: string}
+     */
+    public const TYPESTATE_TRANSITION = 'typephp_phpstan_typestate_transition';
+
+    /**
+     * Per-argument descriptors for calls receiving tracked local instances:
+     * array<int, array{instanceId: int, framePath: non-empty-list<int>, seq: int, varName: string}>
+     */
+    public const TYPESTATE_CALL_ARGS = 'typephp_phpstan_typestate_call_args';
+
+    /**
+     * Descriptor for returning a tracked local instance from a function/method/closure:
+     * array{instanceId: int, framePath: non-empty-list<int>, seq: int, varName: string}
+     */
+    public const TYPESTATE_RETURN = 'typephp_phpstan_typestate_return';
+
+    /**
+     * Descriptor for assigning a tracked local instance to a property:
+     * array{instanceId: int, framePath: non-empty-list<int>, seq: int, varName: string}
+     */
+    public const TYPESTATE_PROPERTY_ASSIGN = 'typephp_phpstan_typestate_property_assign';
+
+    /**
+     * Pre-check descriptor attached to the RHS Variable of a property assignment so
+     * TypestateAliasRule can record verified assignments before assign.propertyType fires:
+     * array{
+     *     instanceId: int,
+     *     framePath: non-empty-list<int>,
+     *     seq: int,
+     *     line: int,
+     *     propName: string,
+     *     isStatic: bool,
+     *     ownerVarName: ?string,
+     *     ownerClassName: ?string
+     * }
+     */
+    public const TYPESTATE_PROPERTY_ASSIGN_PRE = 'typephp_phpstan_typestate_property_assign_pre';
 }
