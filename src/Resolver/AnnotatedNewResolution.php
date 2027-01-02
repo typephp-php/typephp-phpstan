@@ -9,6 +9,9 @@ use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Type;
 
+/**
+ * @internal
+ */
 final class AnnotatedNewResolution
 {
     /**

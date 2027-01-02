@@ -13,6 +13,8 @@ use PHPStan\Type\TypeTraverser;
 
 /**
  * Pure `@api`, scope-aware template substitution and bound resolution built on PHPStan's TypeTraverser.
+ *
+ * @internal
  */
 final class TemplateTypeSubstitutor
 {

@@ -67,3 +67,15 @@ it('allows @var variable reassignment when persistentVar is disabled', function 
     expect($result['errors'])->toBe([]);
     expect($result['exitCode'])->toBe(0);
 });
+
+it('still reports conflicting dual @var on local new when persistentVar is disabled', function (): void {
+    $result = PhpStanProcessRunner::analyse(
+        __DIR__ . '/../Fixtures/ConfigFlags/persistent-var-disabled.neon',
+        __DIR__ . '/../Fixtures/Parity/invalid-dual-var-new.php',
+    );
+
+    expect($result['internalErrors'])->toBe([]);
+    expect($result['exitCode'])->toBe(1);
+    expect($result['errors'])->toHaveCount(1);
+    expect($result['errors'][0]['identifier'])->toBe('typephp.annotatedNew.assign');
+});

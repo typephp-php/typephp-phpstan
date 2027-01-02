@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace TypePHP\PHPStan\Ast;
 
+/**
+ * @internal
+ */
 final class AnnotationAttributes
 {
     /**
@@ -72,4 +75,26 @@ final class AnnotationAttributes
      * }>
      */
     public const PERSISTENT_REF_CHECKS = 'typephp_phpstan_persistent_ref_checks';
+
+    /**
+     * Raw PHPDoc string from an outer local-assignment `@var` when the RHS `New_`
+     * already carries its own inline unnamed `@var`.
+     */
+    public const OUTER_NEW_VAR_DOC = 'typephp_phpstan_outer_new_var_doc';
+
+    /**
+     * Matched variable name (without `$`) in OUTER_NEW_VAR_DOC, or `''` when unnamed.
+     */
+    public const OUTER_NEW_VAR_NAME = 'typephp_phpstan_outer_new_var_name';
+
+    /**
+     * Assigned local variable name (without `$`) for OUTER_NEW_VAR_DOC diagnostics.
+     */
+    public const OUTER_NEW_VAR_TARGET_NAME = 'typephp_phpstan_outer_new_var_target_name';
+
+    /**
+     * True on a declaring `Expr\Assign` whose RHS carries an explicit chained-new `@var`
+     * or `@template-bind` annotation (enables narrowing-aware mismatch checking).
+     */
+    public const PERSISTENT_VAR_DECLARING_CHECK = 'typephp_phpstan_persistent_var_declaring_check';
 }

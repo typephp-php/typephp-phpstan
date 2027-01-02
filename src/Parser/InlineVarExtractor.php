@@ -12,6 +12,9 @@ use PHPStan\PhpDocParser\Parser\TypeParser;
 use PHPStan\PhpDocParser\ParserConfig;
 use Throwable;
 
+/**
+ * @internal
+ */
 final class InlineVarExtractor
 {
     private static ?PhpDocParser $phpDocParser = null;
@@ -24,10 +27,7 @@ final class InlineVarExtractor
             return false;
         }
 
-        return preg_match(
-            '/(?:^\s*\*\s*|\/\*\*\s*|(?:\/\/|#)\s*)@(typephp-ignore|typephp-disable)(?:\s|\*\/|$)/m',
-            $docText,
-        ) === 1;
+        return CommentTextScanner::hasControlTag($docText, ['@typephp-ignore', '@typephp-disable']);
     }
 
     public static function hasUnnamedVarTag(string $docText): bool
@@ -42,8 +42,7 @@ final class InlineVarExtractor
     public static function matchVarTag(string $docText, string $targetVarName): ?string
     {
         try {
-            $normalized = preg_replace('/^\/\*\*(?=\S)/', '/** ', ltrim($docText)) ?? $docText;
-            $normalized = preg_replace('/(?<=\S)\*\/$/', ' */', rtrim($normalized)) ?? $normalized;
+            $normalized = CommentTextScanner::normalizeDocBlock($docText);
 
             [$parser, $lexer] = self::getComponents();
             $phpDocNode = $parser->parse(new TokenIterator($lexer->tokenize($normalized)));
@@ -83,8 +82,7 @@ final class InlineVarExtractor
         $result = [];
 
         try {
-            $normalized = preg_replace('/^\/\*\*(?=\S)/', '/** ', ltrim($docText)) ?? $docText;
-            $normalized = preg_replace('/(?<=\S)\*\/$/', ' */', rtrim($normalized)) ?? $normalized;
+            $normalized = CommentTextScanner::normalizeDocBlock($docText);
 
             [$parser, $lexer] = self::getComponents();
             $phpDocNode = $parser->parse(new TokenIterator($lexer->tokenize($normalized)));

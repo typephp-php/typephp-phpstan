@@ -21,6 +21,9 @@ use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
 use TypePHP\PHPStan\Ast\AnnotationAttributes;
 
+/**
+ * @internal
+ */
 final class AnnotatedNewResolver
 {
     public function __construct(

@@ -10,6 +10,9 @@ use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 use TypePHP\PHPStan\Parser\InlineVarExtractor;
 
+/**
+ * @internal
+ */
 final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 {
     /**
@@ -30,6 +33,15 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
      */
     private array $declaringAssignSkipMap = [];
 
+    /**
+     * Tracks variable names declared on an outer Stmt\Expression's Assign whose RHS
+     * carries an explicit chained-new `@var` or `@template-bind` annotation so
+     * PersistentVarRule can validate incompatible types while allowing narrowing.
+     *
+     * @var array<int, array<string, true>>
+     */
+    private array $declaringAssignCheckMap = [];
+
     public function __construct(
         private readonly bool $annotatedNew = true,
         private readonly bool $templateBind = true,
@@ -49,6 +61,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         $this->claimedCommentPositions = [];
         $this->varScopeTracker->reset();
         $this->declaringAssignSkipMap = [];
+        $this->declaringAssignCheckMap = [];
 
         return null;
     }
@@ -165,7 +178,10 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
             $node instanceof Node\Stmt\Expression
             && ($node->expr instanceof Node\Expr\Assign || $node->expr instanceof Node\Expr\AssignRef)
         ) {
-            unset($this->declaringAssignSkipMap[spl_object_id($node->expr)]);
+            unset(
+                $this->declaringAssignSkipMap[spl_object_id($node->expr)],
+                $this->declaringAssignCheckMap[spl_object_id($node->expr)],
+            );
         }
 
         $this->varScopeTracker->leaveNode($node);
@@ -298,7 +314,9 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         }
 
         $target = $node->var;
-        $skipVars = $this->declaringAssignSkipMap[spl_object_id($node)] ?? [];
+        $nodeObjectId = spl_object_id($node);
+        $skipVars = $this->declaringAssignSkipMap[$nodeObjectId] ?? [];
+        $checkVars = $this->declaringAssignCheckMap[$nodeObjectId] ?? [];
         /** @var array<string, array{docText: string, declaredVarName: string}> $checks */
         $checks = [];
         /** @var list<array{kind: 'var_type'|'var_member'|'prop'|'prop_dim'|'static_prop'|'static_prop_dim', sourceKey: string|null, label: string, docText: string|null, declaredVarName: string|null, rootVar: string|null, className: string|null, propName: string|null, chain: list<array{kind: 'dim'|'prop', dimKind: 'append'|'int'|'string'|'var'|'dynamic', dimValue: int|string|null}>, isPeer?: bool}> $refChecks */
@@ -322,11 +340,16 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         } else {
             $rootVar = $this->extractMutationRootVariable($target);
             $isWholeReassign = $target instanceof Node\Expr\Variable;
+            $isDeclaringCheck = $rootVar !== null && $isWholeReassign && isset($checkVars[$rootVar]);
 
             if ($rootVar !== null && ! ($isWholeReassign && isset($skipVars[$rootVar]))) {
                 $contract = $this->varScopeTracker->getActiveVarContract($rootVar);
                 if ($contract !== null) {
                     $checks[$rootVar] = $contract;
+                }
+
+                if ($isDeclaringCheck) {
+                    $node->setAttribute(AnnotationAttributes::PERSISTENT_VAR_DECLARING_CHECK, true);
                 }
 
                 if (! ($node instanceof Node\Expr\AssignRef && $isWholeReassign)) {
@@ -407,6 +430,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
             $this->markTargetIgnored($node->expr);
         }
 
+        $bindComment = null;
         if ($this->templateBind) {
             $bindComment = $this->findTemplateBindComment($node);
             if ($bindComment !== null) {
@@ -428,7 +452,14 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
                 $registered !== []
                 && ($expr instanceof Node\Expr\Assign || $expr instanceof Node\Expr\AssignRef)
             ) {
-                $this->declaringAssignSkipMap[spl_object_id($expr)] = $registered;
+                if (
+                    $expr instanceof Node\Expr\Assign
+                    && $this->hasExplicitNonDirectNewRhsAnnotation($expr->expr, $bindComment)
+                ) {
+                    $this->declaringAssignCheckMap[spl_object_id($expr)] = $registered;
+                } else {
+                    $this->declaringAssignSkipMap[spl_object_id($expr)] = $registered;
+                }
             }
         }
 
@@ -447,13 +478,26 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
             }
 
             if ($expr->expr instanceof Node\Expr\New_) {
+                if ($expr instanceof Node\Expr\Assign && $this->findUnnamedVarDoc($expr->expr) !== null) {
+                    if ($this->respectTypePhpIgnore && $this->hasIgnoreComment($node)) {
+                        return;
+                    }
+
+                    $this->markClaimed($matched['doc']);
+                    $expr->expr->setAttribute(AnnotationAttributes::OUTER_NEW_VAR_DOC, $matched['doc']->getText());
+                    $expr->expr->setAttribute(AnnotationAttributes::OUTER_NEW_VAR_NAME, $matched['varName']);
+                    $expr->expr->setAttribute(AnnotationAttributes::OUTER_NEW_VAR_TARGET_NAME, $expr->var->name);
+
+                    return;
+                }
+
                 $this->attachNewVarDoc($expr->expr, $matched['doc'], chainOnly: false, varName: $matched['varName'], fromLocalAssign: true);
 
                 return;
             }
 
             $rootNew = $this->findChainedRootNew($expr->expr);
-            if ($rootNew !== null) {
+            if ($rootNew !== null && $this->findUnnamedVarDoc($expr->expr) === null) {
                 $this->attachNewVarDoc($rootNew, $matched['doc'], chainOnly: true, varName: $matched['varName'], fromLocalAssign: true);
             }
 
@@ -761,6 +805,64 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 
         $this->markClaimed($comment);
         $target->setAttribute(AnnotationAttributes::TEMPLATE_BIND_DOC, $comment->getText());
+    }
+
+    private function hasExplicitNonDirectNewRhsAnnotation(Node\Expr $rhs, ?Comment $stmtBindComment): bool
+    {
+        if ($rhs instanceof Node\Expr\New_) {
+            return false;
+        }
+
+        if (
+            $this->templateBind
+            && (
+                $rhs instanceof Node\Expr\FuncCall
+                || $rhs instanceof Node\Expr\MethodCall
+                || $rhs instanceof Node\Expr\NullsafeMethodCall
+                || $rhs instanceof Node\Expr\StaticCall
+            )
+            && ! $rhs->isFirstClassCallable()
+        ) {
+            if ($stmtBindComment !== null) {
+                return true;
+            }
+
+            if ($this->findTemplateBindComment($rhs) !== null) {
+                return true;
+            }
+
+            if (
+                (
+                    $rhs instanceof Node\Expr\MethodCall
+                    || $rhs instanceof Node\Expr\NullsafeMethodCall
+                    || $rhs instanceof Node\Expr\StaticCall
+                )
+                && $this->findTemplateBindComment($rhs->name) !== null
+            ) {
+                return true;
+            }
+
+            if (
+                ($rhs instanceof Node\Expr\MethodCall || $rhs instanceof Node\Expr\NullsafeMethodCall)
+                && ! ($rhs->var instanceof Node\Expr\CallLike)
+                && $this->findTemplateBindComment($rhs->var) !== null
+            ) {
+                return true;
+            }
+
+            if ($rhs instanceof Node\Expr\StaticCall && $this->findTemplateBindComment($rhs->class) !== null) {
+                return true;
+            }
+        }
+
+        if ($this->annotatedNew) {
+            $rootNew = $this->findChainedRootNew($rhs);
+            if ($rootNew !== null && ($this->findUnnamedVarDoc($rootNew) !== null || $this->findUnnamedVarDoc($rhs) !== null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function findChainedRootNew(Node\Expr $expr): ?Node\Expr\New_

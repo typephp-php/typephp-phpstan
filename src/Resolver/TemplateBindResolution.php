@@ -9,6 +9,9 @@ use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Type;
 use TypePHP\PHPStan\Parser\ParsedTemplateBind;
 
+/**
+ * @internal
+ */
 final class TemplateBindResolution
 {
     /**

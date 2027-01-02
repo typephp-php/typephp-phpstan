@@ -30,6 +30,8 @@ use TypePHP\PHPStan\Resolver\TemplateTypeSubstitutor;
  * persistent `@var` variables, reference aliases (including `foreach (&$item)`),
  * and object/static property `@var` contracts.
  *
+ * @internal
+ *
  * @implements Rule<Node\Expr\CallLike>
  */
 final class PersistentVarParamOutRule implements Rule

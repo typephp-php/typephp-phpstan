@@ -9,7 +9,11 @@ use PHPStan\Type\ErrorType;
 use PHPStan\Type\FileTypeMapper;
 use PHPStan\Type\Type;
 use Throwable;
+use TypePHP\PHPStan\Parser\CommentTextScanner;
 
+/**
+ * @internal
+ */
 final class ScopeTypeResolver
 {
     /**
@@ -39,8 +43,7 @@ final class ScopeTypeResolver
             return $this->docVarCache[$contextKey];
         }
 
-        $normalized = preg_replace('/^\/\*\*(?=\S)/', '/** ', ltrim($docText)) ?? $docText;
-        $normalized = preg_replace('/(?<=\S)\*\/$/', ' */', rtrim($normalized)) ?? $normalized;
+        $normalized = CommentTextScanner::normalizeDocBlock($docText);
 
         try {
             $resolvedPhpDoc = $this->fileTypeMapper->getResolvedPhpDoc(

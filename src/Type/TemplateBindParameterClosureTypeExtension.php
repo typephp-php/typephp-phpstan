@@ -21,6 +21,8 @@ use TypePHP\PHPStan\Resolver\TemplateBindResolver;
 /**
  * Narrows untyped closure / arrow-function parameter types using `@template-bind <...>`
  * (plus `*` wildcards inferred from non-closure arguments and locked omitted defaults).
+ *
+ * @internal
  */
 final class TemplateBindParameterClosureTypeExtension implements
     FunctionParameterClosureTypeExtension,

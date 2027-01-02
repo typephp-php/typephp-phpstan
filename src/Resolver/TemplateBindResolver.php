@@ -28,6 +28,9 @@ use TypePHP\PHPStan\Parser\ParsedTemplateBind;
 use TypePHP\PHPStan\Parser\TemplateBindParser;
 use TypePHP\PHPStan\Reflection\BoundParameterReflection;
 
+/**
+ * @internal
+ */
 final class TemplateBindResolver
 {
     /**

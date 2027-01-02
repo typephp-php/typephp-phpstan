@@ -12,6 +12,9 @@ use TypePHP\PHPStan\Ast\AnnotationAttributes;
 use TypePHP\PHPStan\Resolver\AnnotatedNewResolver;
 use TypePHP\PHPStan\Resolver\TemplateBindResolver;
 
+/**
+ * @internal
+ */
 final class TypePHPExpressionTypeResolverExtension implements ExpressionTypeResolverExtension
 {
     /**

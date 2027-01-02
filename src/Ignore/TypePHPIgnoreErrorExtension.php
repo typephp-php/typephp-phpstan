@@ -12,8 +12,15 @@ use TypePHP\PHPStan\Ast\AnnotationAttributes;
 use TypePHP\PHPStan\Resolver\AnnotatedNewResolver;
 use TypePHP\PHPStan\Resolver\TemplateBindResolver;
 
+/**
+ * @internal
+ */
 final class TypePHPIgnoreErrorExtension implements IgnoreErrorExtension
 {
+    private const UNRESOLVED_TEMPLATE_PREFIX = 'Unable to resolve the template type ';
+
+    private const UNRESOLVED_TEMPLATE_SUFFIX = ' in call to ';
+
     public function __construct(
         private readonly AnnotatedNewResolver $annotatedNewResolver,
         private readonly TemplateBindResolver $templateBindResolver,
@@ -97,10 +104,41 @@ final class TypePHPIgnoreErrorExtension implements IgnoreErrorExtension
 
     private function extractUnresolvedTemplateName(string $message): ?string
     {
-        if (preg_match('/Unable to resolve the template type ([a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*) in call to /', $message, $matches) === 1) {
-            return $matches[1];
+        $len = \strlen($message);
+        $prefixLen = \strlen(self::UNRESOLVED_TEMPLATE_PREFIX);
+        $suffixLen = \strlen(self::UNRESOLVED_TEMPLATE_SUFFIX);
+        $searchOffset = 0;
+
+        while (($prefixPos = strpos($message, self::UNRESOLVED_TEMPLATE_PREFIX, $searchOffset)) !== false) {
+            $nameStart = $prefixPos + $prefixLen;
+            if ($nameStart < $len && self::isIdentifierStartByte(\ord($message[$nameStart]))) {
+                $cursor = $nameStart + 1;
+                while ($cursor < $len && self::isIdentifierPartByte(\ord($message[$cursor]))) {
+                    $cursor++;
+                }
+
+                if ($cursor + $suffixLen <= $len && substr_compare($message, self::UNRESOLVED_TEMPLATE_SUFFIX, $cursor, $suffixLen) === 0) {
+                    return substr($message, $nameStart, $cursor - $nameStart);
+                }
+            }
+
+            $searchOffset = $nameStart;
         }
 
         return null;
+    }
+
+    private static function isIdentifierStartByte(int $byte): bool
+    {
+        return ($byte >= 0x41 && $byte <= 0x5A)
+            || ($byte >= 0x61 && $byte <= 0x7A)
+            || $byte === 0x5F
+            || $byte >= 0x80;
+    }
+
+    private static function isIdentifierPartByte(int $byte): bool
+    {
+        return self::isIdentifierStartByte($byte)
+            || ($byte >= 0x30 && $byte <= 0x39);
     }
 }

@@ -9,10 +9,16 @@ use PHPStan\Analyser\Scope;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Rules\RuleLevelHelper;
+use PHPStan\Type\ErrorType;
 use PHPStan\Type\VerbosityLevel;
+use TypePHP\PHPStan\Ast\AnnotationAttributes;
 use TypePHP\PHPStan\Resolver\AnnotatedNewResolver;
+use TypePHP\PHPStan\Resolver\ScopeTypeResolver;
 
 /**
+ * @internal
+ *
  * @implements Rule<Node\Expr\New_>
  */
 final class AnnotatedNewRule implements Rule
@@ -20,6 +26,8 @@ final class AnnotatedNewRule implements Rule
     public function __construct(
         private readonly AnnotatedNewResolver $resolver,
         private readonly ArgumentTypeValidator $argumentValidator,
+        private readonly ScopeTypeResolver $scopeTypeResolver,
+        private readonly RuleLevelHelper $ruleLevelHelper,
     ) {
     }
 
@@ -106,6 +114,43 @@ final class AnnotatedNewRule implements Rule
 
             foreach ($argErrors as $argError) {
                 $errors[] = $argError;
+            }
+        }
+
+        $outerDoc = $node->getAttribute(AnnotationAttributes::OUTER_NEW_VAR_DOC);
+        if (
+            $resolution->genericErrors === []
+            && $resolution->specializedObjectType !== null
+            && \is_string($outerDoc)
+            && $outerDoc !== ''
+        ) {
+            $outerVarNameAttr = $node->getAttribute(AnnotationAttributes::OUTER_NEW_VAR_NAME);
+            $outerVarName = \is_string($outerVarNameAttr) ? $outerVarNameAttr : '';
+            $targetVarNameAttr = $node->getAttribute(AnnotationAttributes::OUTER_NEW_VAR_TARGET_NAME);
+            $targetVarName = \is_string($targetVarNameAttr) ? $targetVarNameAttr : '';
+
+            $outerType = $this->scopeTypeResolver->resolveVarDoc($outerDoc, $scope, $outerVarName);
+            if ($outerType !== null && ! ($outerType instanceof ErrorType)) {
+                $accepts = $this->ruleLevelHelper->accepts($outerType, $resolution->specializedObjectType, $scope->isDeclareStrictTypes());
+                if (! $accepts->result) {
+                    $verbosity = VerbosityLevel::getRecommendedLevelByType($outerType, $resolution->specializedObjectType);
+                    $targetLabel = $targetVarName !== '' ? 'Variable $' . $targetVarName : 'Assignment';
+                    $builder = RuleErrorBuilder::message(\sprintf(
+                        '%s (declared as %s) cannot be assigned %s.',
+                        $targetLabel,
+                        $outerType->describe($verbosity),
+                        $resolution->specializedObjectType->describe($verbosity),
+                    ))
+                        ->line($line)
+                        ->identifier('typephp.annotatedNew.assign')
+                    ;
+
+                    if ($accepts->reasons !== []) {
+                        $builder = $builder->acceptsReasonsTip($accepts->reasons);
+                    }
+
+                    $errors[] = $builder->build();
+                }
             }
         }
 

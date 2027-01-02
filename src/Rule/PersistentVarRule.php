@@ -33,6 +33,8 @@ use TypePHP\PHPStan\Resolver\ScopeTypeResolver;
  * assignments, increments/decrements, destructuring, array/shape dimension writes,
  * object-shape property writes, and `unset()` calls (matching TypePHP's ScopeManager).
  *
+ * @internal
+ *
  * @implements Rule<Node>
  */
 final class PersistentVarRule implements Rule
@@ -121,6 +123,7 @@ final class PersistentVarRule implements Rule
 
         $line = $node->getStartLine();
         $chainInfo = $this->extractMemberChain($node->var);
+        $isDeclaringCheck = $node->getAttribute(AnnotationAttributes::PERSISTENT_VAR_DECLARING_CHECK) === true;
         $errors = [];
 
         if ($chainInfo !== null) {
@@ -132,7 +135,7 @@ final class PersistentVarRule implements Rule
                 $expected = $this->scopeTypeResolver->resolveVarDoc($contract['docText'], $scope, $contract['declaredVarName']);
                 if ($expected !== null && ! ($expected instanceof ErrorType)) {
                     $errors = $chain === []
-                        ? $this->validateDirectAssignment($varName, $expected, $newValueType, $scope, $line)
+                        ? $this->validateDirectAssignment($varName, $expected, $newValueType, $scope, $line, $isDeclaringCheck)
                         : $this->validateMemberChainWrite($varName, $expected, $scope->getType($chainInfo['rootNode']), $chain, $newValueType, $scope, $line);
                 }
             }
@@ -416,9 +419,14 @@ final class PersistentVarRule implements Rule
         Type $actual,
         Scope $scope,
         int $line,
+        bool $allowNarrowing = false,
     ): array {
         $accepts = $this->ruleLevelHelper->accepts($expected, $actual, $scope->isDeclareStrictTypes());
         if ($accepts->result) {
+            return [];
+        }
+
+        if ($allowNarrowing && $actual->isSuperTypeOf($expected)->yes()) {
             return [];
         }
 
