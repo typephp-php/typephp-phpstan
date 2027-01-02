@@ -10,6 +10,8 @@ use PhpParser\Node;
  * Mirrors TypePHP\Internal\Ast\ScopeManager using pure scalar/array descriptors
  * (zero AST Node references) for safe storage as PHPStan rich-parser node attributes.
  *
+ * @internal
+ *
  * @phpstan-type VarContract array{docText: string, declaredVarName: string}
  * @phpstan-type MemberStep array{kind: 'dim'|'prop', dimKind: 'append'|'int'|'string'|'var'|'dynamic', dimValue: int|string|null}
  * @phpstan-type RefConstraint array{

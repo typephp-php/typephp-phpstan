@@ -8,6 +8,9 @@ use PHPStan\Reflection\ParameterReflection;
 use PHPStan\Reflection\PassedByReference;
 use PHPStan\Type\Type;
 
+/**
+ * @internal
+ */
 final class BoundParameterReflection implements ParameterReflection
 {
     public function __construct(

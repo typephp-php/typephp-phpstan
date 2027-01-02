@@ -10,6 +10,9 @@ use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 use TypePHP\PHPStan\Parser\InlineVarExtractor;
 
+/**
+ * @internal
+ */
 final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 {
     /**

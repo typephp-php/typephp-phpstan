@@ -19,6 +19,9 @@ use PHPStan\Type\TypeUtils;
 use PHPStan\Type\VerbosityLevel;
 use TypePHP\PHPStan\Resolver\TemplateTypeSubstitutor;
 
+/**
+ * @internal
+ */
 final class ArgumentTypeValidator
 {
     public function __construct(

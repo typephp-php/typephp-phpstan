@@ -17,6 +17,8 @@ use TypePHP\PHPStan\Resolver\AnnotatedNewResolver;
 use TypePHP\PHPStan\Resolver\ScopeTypeResolver;
 
 /**
+ * @internal
+ *
  * @implements Rule<Node\Expr\New_>
  */
 final class AnnotatedNewRule implements Rule

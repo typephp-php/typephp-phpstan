@@ -16,6 +16,9 @@ use PHPStan\PhpDocParser\Parser\TypeParser;
 use PHPStan\PhpDocParser\ParserConfig;
 use Throwable;
 
+/**
+ * @internal
+ */
 final class TemplateBindParser
 {
     private const TAG_PRIORITY = [

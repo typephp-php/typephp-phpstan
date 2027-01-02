@@ -16,6 +16,8 @@ use TypePHP\PHPStan\Parser\TemplateBindParser;
  * Strictly matches TypePHP runtime semantics: `@template-bind` is for function/method calls,
  * while constructor instantiations use inline `@var ClassName<...>`.
  *
+ * @internal
+ *
  * @implements Rule<Node\Expr\New_>
  */
 final class TemplateBindOnNewRule implements Rule

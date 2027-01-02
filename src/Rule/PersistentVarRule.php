@@ -33,6 +33,8 @@ use TypePHP\PHPStan\Resolver\ScopeTypeResolver;
  * assignments, increments/decrements, destructuring, array/shape dimension writes,
  * object-shape property writes, and `unset()` calls (matching TypePHP's ScopeManager).
  *
+ * @internal
+ *
  * @implements Rule<Node>
  */
 final class PersistentVarRule implements Rule

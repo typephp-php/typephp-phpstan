@@ -12,6 +12,8 @@ use PHPStan\Rules\RuleErrorBuilder;
 use TypePHP\PHPStan\Resolver\TemplateBindResolver;
 
 /**
+ * @internal
+ *
  * @implements Rule<Node\Expr\CallLike>
  */
 final class TemplateBindRule implements Rule

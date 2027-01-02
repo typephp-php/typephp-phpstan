@@ -10,6 +10,9 @@ use PHPStan\Type\FileTypeMapper;
 use PHPStan\Type\Type;
 use Throwable;
 
+/**
+ * @internal
+ */
 final class ScopeTypeResolver
 {
     /**

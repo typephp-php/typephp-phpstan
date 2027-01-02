@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace TypePHP\PHPStan\Ast;
 
+/**
+ * @internal
+ */
 final class AnnotationAttributes
 {
     /**

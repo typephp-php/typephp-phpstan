@@ -12,6 +12,9 @@ use PHPStan\PhpDocParser\Parser\TypeParser;
 use PHPStan\PhpDocParser\ParserConfig;
 use Throwable;
 
+/**
+ * @internal
+ */
 final class InlineVarExtractor
 {
     private static ?PhpDocParser $phpDocParser = null;

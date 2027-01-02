@@ -41,6 +41,8 @@ use TypePHP\PHPStan\Resolver\TemplateTypeSubstitutor;
  * - F-bounded function/method templates (`@template T of Comparable<T>`)
  * - Class-level templates on `__construct`
  *
+ * @internal
+ *
  * @implements Rule<Node\Expr\CallLike>
  */
 final class StrictTemplateInferenceRule implements Rule
