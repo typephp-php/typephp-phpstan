@@ -220,6 +220,7 @@ parameters:
 | `typephp.annotatedNew.unknownClass` | Unknown class referenced inside an inline `@var` generic argument. |
 | `typephp.annotatedNew.templateBound` | Inline `@var` type argument violates a template upper bound / F-bound. |
 | `typephp.annotatedNew.argument` | Constructor argument violates a template bound by `@var`. |
+| `typephp.annotatedNew.assign` | Outer local-assignment `@var` is incompatible with an inner inline `@var` on `new`. |
 | `typephp.templateBind.syntax` | Malformed `@template-bind` syntax (missing/empty/unclosed `<...>` or invalid type). |
 | `typephp.templateBind.notGeneric` | `@template-bind` applied to a callee without `@template` parameters. |
 | `typephp.templateBind.tooManyTypes` | More `@template-bind` arguments than declared `@template` parameters. |
