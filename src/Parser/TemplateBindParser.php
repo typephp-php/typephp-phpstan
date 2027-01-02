@@ -57,8 +57,7 @@ final class TemplateBindParser
             return $this->cache[$docText] = null;
         }
 
-        $normalizedDoc = preg_replace('/^\/\*\*(?=\S)/', '/** ', ltrim($docText)) ?? $docText;
-        $normalizedDoc = preg_replace('/(?<=\S)\*\/$/', ' */', rtrim($normalizedDoc)) ?? $normalizedDoc;
+        $normalizedDoc = CommentTextScanner::normalizeDocBlock($docText);
 
         try {
             $phpDocNode = $this->phpDocParser->parse(new TokenIterator($this->lexer->tokenize($normalizedDoc)));
@@ -129,8 +128,7 @@ final class TemplateBindParser
             ) {
                 $args[] = null;
             } else {
-                $typeStr = (string) $typeNode;
-                $args[] = preg_replace('/[\r\n]+/', ' ', $typeStr) ?? $typeStr;
+                $args[] = CommentTextScanner::collapseLineBreaksOutsideStrings((string) $typeNode);
             }
         }
 
@@ -171,13 +169,16 @@ final class TemplateBindParser
         $len = \strlen($trimmed);
         $depth = 0;
         $inQuote = null;
+        $buffer = '';
 
         for ($i = 0; $i < $len; $i++) {
             $ch = $trimmed[$i];
 
             if ($inQuote !== null) {
+                $buffer .= $ch;
                 if ($ch === '\\' && $i + 1 < $len) {
                     $i++;
+                    $buffer .= $trimmed[$i];
 
                     continue;
                 }
@@ -190,30 +191,65 @@ final class TemplateBindParser
 
             if ($ch === '\'' || $ch === '"') {
                 $inQuote = $ch;
+                if ($depth > 0) {
+                    $buffer .= $ch;
+                }
+
+                continue;
+            }
+
+            if ($ch === "\r" || $ch === "\n") {
+                if ($depth > 0) {
+                    $j = ($ch === "\r" && $i + 1 < $len && $trimmed[$i + 1] === "\n") ? $i + 2 : $i + 1;
+                    while ($j < $len && ($trimmed[$j] === ' ' || $trimmed[$j] === "\t")) {
+                        $j++;
+                    }
+                    if ($j < $len && $trimmed[$j] === '*' && ($j + 1 >= $len || $trimmed[$j + 1] !== '/')) {
+                        $j++;
+                        if ($j < $len && ($trimmed[$j] === ' ' || $trimmed[$j] === "\t")) {
+                            $j++;
+                        }
+                        $buffer .= ' ';
+                        $i = $j - 1;
+
+                        continue;
+                    }
+
+                    $buffer .= $ch;
+                }
 
                 continue;
             }
 
             if ($ch === '<') {
                 if ($i + 1 < $len && $trimmed[$i + 1] === '=') {
+                    if ($depth > 0) {
+                        $buffer .= '<=';
+                    }
                     $i++;
 
                     continue;
+                }
+                if ($depth > 0) {
+                    $buffer .= '<';
                 }
                 $depth++;
             } elseif ($ch === '>') {
                 $prev = $i > 0 ? $trimmed[$i - 1] : '';
                 if ($prev === '=' || $prev === '-') {
+                    if ($depth > 0) {
+                        $buffer .= '>';
+                    }
+
                     continue;
                 }
                 $depth--;
                 if ($depth === 0) {
-                    $inner = substr($trimmed, 1, $i - 1);
-                    $inner = preg_replace('/\r?\n[ \t]*\*(?!\/)[ \t]?/', ' ', $inner) ?? $inner;
-                    $inner = trim($inner);
-
-                    return ['inner' => $inner, 'error' => null];
+                    return ['inner' => trim($buffer), 'error' => null];
                 }
+                $buffer .= '>';
+            } elseif ($depth > 0) {
+                $buffer .= $ch;
             }
         }
 
