@@ -97,4 +97,22 @@ final class AnnotationAttributes
      * or `@template-bind` annotation (enables narrowing-aware mismatch checking).
      */
     public const PERSISTENT_VAR_DECLARING_CHECK = 'typephp_phpstan_persistent_var_declaring_check';
+
+    /**
+     * Descriptor for an instance method call on an unannotated local `new` variable:
+     * array{instanceId: int, framePath: non-empty-list<int>, seq: int, varName: string, skipBounded: bool}
+     */
+    public const INSTANCE_TEMPLATE_CALL = 'typephp_phpstan_instance_template_call';
+
+    /**
+     * Descriptor for the outermost method call of a fluent unannotated `new` chain:
+     * array{instanceId: int, framePath: non-empty-list<int>, seq: int, skipBounded: bool}
+     */
+    public const INSTANCE_TEMPLATE_FLUENT_CHAIN = 'typephp_phpstan_instance_template_fluent_chain';
+
+    /**
+     * Descriptor marking that an unannotated local `new` instance escaped before a lock:
+     * array{instanceId: int, framePath: non-empty-list<int>, seq: int}
+     */
+    public const INSTANCE_TEMPLATE_ESCAPE = 'typephp_phpstan_instance_template_escape';
 }

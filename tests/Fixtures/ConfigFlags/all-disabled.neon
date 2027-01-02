@@ -8,4 +8,5 @@ parameters:
         templateBind: false
         singleArgKeyValueShorthand: false
         strictTemplateInference: false
+        strictInstanceTemplateLocking: false
         persistentVar: false

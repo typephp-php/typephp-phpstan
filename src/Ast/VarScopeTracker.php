@@ -76,6 +76,27 @@ final class VarScopeTracker
 
     private int $nextGroupId = 1;
 
+    private int $nextInstanceId = 1;
+
+    private int $nextFrameId = 1;
+
+    private int $nextCallSeq = 1;
+
+    /**
+     * @var non-empty-list<int>
+     */
+    private array $frameIdStack = [0];
+
+    /**
+     * @var list<array<string, array{id: int, skipBounded: bool}>>
+     */
+    private array $trackedInstanceStack = [[]];
+
+    /**
+     * @var array<int, array{id: int, skipBounded: bool}>
+     */
+    private array $fluentInstanceIds = [];
+
     private string $currentNamespace = '';
 
     /**
@@ -95,6 +116,12 @@ final class VarScopeTracker
         $this->tryCatchScopeStack = [];
         $this->depth = 0;
         $this->nextGroupId = 1;
+        $this->nextInstanceId = 1;
+        $this->nextFrameId = 1;
+        $this->nextCallSeq = 1;
+        $this->frameIdStack = [0];
+        $this->trackedInstanceStack = [[]];
+        $this->fluentInstanceIds = [];
         $this->currentNamespace = '';
         $this->useAliases = [];
     }
@@ -146,6 +173,7 @@ final class VarScopeTracker
                 initialVarRefGroups: $capture['varRefGroups'],
                 initialRefGroupConstraints: $capture['refGroupConstraints'],
                 initialSourceKeyGroups: $capture['sourceKeyGroups'],
+                initialTrackedInstances: $capture['trackedInstances'],
             );
 
             return;
@@ -245,9 +273,128 @@ final class VarScopeTracker
 
     public function unregisterVar(string $varName): void
     {
-        unset($this->scopeStack[$this->depth][$varName], $this->inferredClassStack[$this->depth][$varName]);
+        unset(
+            $this->scopeStack[$this->depth][$varName],
+            $this->inferredClassStack[$this->depth][$varName],
+            $this->trackedInstanceStack[$this->depth][$varName],
+        );
         $this->detachVarFromRefGroup($varName);
         $this->onVarMutated($varName);
+    }
+
+    public function registerTrackedInstance(string $varName, bool $skipBounded = false): int
+    {
+        $id = $this->nextInstanceId++;
+        $this->trackedInstanceStack[$this->depth][$varName] = [
+            'id' => $id,
+            'skipBounded' => $skipBounded,
+        ];
+
+        return $id;
+    }
+
+    /**
+     * @param array{id: int, skipBounded: bool} $entry
+     */
+    public function aliasTrackedInstance(string $varName, array $entry): void
+    {
+        $this->trackedInstanceStack[$this->depth][$varName] = $entry;
+    }
+
+    public function unregisterTrackedInstance(string $varName): void
+    {
+        unset($this->trackedInstanceStack[$this->depth][$varName]);
+    }
+
+    /**
+     * @return array{id: int, skipBounded: bool}|null
+     */
+    public function getTrackedInstance(string $varName): ?array
+    {
+        for ($i = $this->depth; $i >= 0; $i--) {
+            if (isset($this->trackedInstanceStack[$i][$varName])) {
+                return $this->trackedInstanceStack[$i][$varName];
+            }
+
+            if ($this->isolatedStack[$i]) {
+                break;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{id: int, skipBounded: bool}
+     */
+    public function getOrCreateFluentInstance(Node\Expr\New_ $rootNew, bool $skipBounded = false): array
+    {
+        $objectId = spl_object_id($rootNew);
+        if (isset($this->fluentInstanceIds[$objectId])) {
+            return $this->fluentInstanceIds[$objectId];
+        }
+
+        return $this->fluentInstanceIds[$objectId] = [
+            'id' => $this->nextInstanceId++,
+            'skipBounded' => $skipBounded,
+        ];
+    }
+
+    /**
+     * @return array{id: int, skipBounded: bool}|null
+     */
+    public function getExistingFluentInstance(Node\Expr\New_ $rootNew): ?array
+    {
+        return $this->fluentInstanceIds[spl_object_id($rootNew)] ?? null;
+    }
+
+    /**
+     * @return non-empty-list<int>
+     */
+    public function getFramePath(): array
+    {
+        return $this->frameIdStack;
+    }
+
+    public function nextSeq(): int
+    {
+        return $this->nextCallSeq++;
+    }
+
+    /**
+     * @return array{instanceId: int, framePath: non-empty-list<int>, seq: int, varName: string, skipBounded: bool}|null
+     */
+    public function getTrackedInstanceCallDescriptor(string $varName): ?array
+    {
+        $entry = $this->getTrackedInstance($varName);
+        if ($entry === null) {
+            return null;
+        }
+
+        return [
+            'instanceId' => $entry['id'],
+            'framePath' => $this->frameIdStack,
+            'seq' => $this->nextCallSeq++,
+            'varName' => $varName,
+            'skipBounded' => $entry['skipBounded'],
+        ];
+    }
+
+    /**
+     * @return array{instanceId: int, framePath: non-empty-list<int>, seq: int}|null
+     */
+    public function getTrackedInstanceEscapeDescriptor(string $varName): ?array
+    {
+        $entry = $this->getTrackedInstance($varName);
+        if ($entry === null) {
+            return null;
+        }
+
+        return [
+            'instanceId' => $entry['id'],
+            'framePath' => $this->frameIdStack,
+            'seq' => $this->nextCallSeq++,
+        ];
     }
 
     /**
@@ -934,7 +1081,8 @@ final class VarScopeTracker
      *     explicitBindings: array<string, VarContract>,
      *     varRefGroups: array<string, int>,
      *     refGroupConstraints: array<int, array<string, RefConstraint>>,
-     *     sourceKeyGroups: array<string, int>
+     *     sourceKeyGroups: array<string, int>,
+     *     trackedInstances: array<string, array{id: int, skipBounded: bool}>
      * }
      */
     private function prepareClosureCapture(array $uses, bool $hasThis): array
@@ -957,6 +1105,8 @@ final class VarScopeTracker
         $sourceKeyGroups = [];
         /** @var array<int, int> $outerToInnerGroupMap */
         $outerToInnerGroupMap = [];
+        /** @var array<string, array{id: int, skipBounded: bool}> $trackedInstances */
+        $trackedInstances = [];
 
         foreach ($uses as $use) {
             if (! \is_string($use->var->name)) {
@@ -967,6 +1117,11 @@ final class VarScopeTracker
             $outerContract = $this->getActiveVarContract($varName);
             if ($outerContract !== null) {
                 $explicitBindings[$varName] = $outerContract;
+            }
+
+            $outerInstance = $this->getTrackedInstance($varName);
+            if ($outerInstance !== null) {
+                $trackedInstances[$varName] = $outerInstance;
             }
 
             if (! $use->byRef) {
@@ -1006,6 +1161,7 @@ final class VarScopeTracker
             'varRefGroups' => $varRefGroups,
             'refGroupConstraints' => $refGroupConstraints,
             'sourceKeyGroups' => $sourceKeyGroups,
+            'trackedInstances' => $trackedInstances,
         ];
     }
 
@@ -1069,6 +1225,7 @@ final class VarScopeTracker
      * @param array<string, int> $initialVarRefGroups
      * @param array<int, array<string, RefConstraint>> $initialRefGroupConstraints
      * @param array<string, int> $initialSourceKeyGroups
+     * @param array<string, array{id: int, skipBounded: bool}> $initialTrackedInstances
      */
     private function pushScope(
         bool $isolated,
@@ -1076,11 +1233,14 @@ final class VarScopeTracker
         array $initialVarRefGroups = [],
         array $initialRefGroupConstraints = [],
         array $initialSourceKeyGroups = [],
+        array $initialTrackedInstances = [],
     ): void {
         $prevDepth = $this->depth;
         $this->depth++;
+        $this->frameIdStack[] = $this->nextFrameId++;
         $this->scopeStack[] = $isolated ? $initialBindings : $this->scopeStack[$prevDepth];
         $this->inferredClassStack[] = $isolated ? [] : $this->inferredClassStack[$prevDepth];
+        $this->trackedInstanceStack[] = $isolated ? $initialTrackedInstances : $this->trackedInstanceStack[$prevDepth];
         $this->isolatedStack[] = $isolated;
 
         if ($isolated) {
@@ -1099,6 +1259,10 @@ final class VarScopeTracker
         if ($this->depth > 0) {
             array_pop($this->scopeStack);
             array_pop($this->inferredClassStack);
+            array_pop($this->trackedInstanceStack);
+            if (\count($this->frameIdStack) > 1) {
+                array_pop($this->frameIdStack);
+            }
             array_pop($this->varRefGroupStack);
             array_pop($this->refGroupConstraintsStack);
             array_pop($this->sourceKeyGroupStack);

@@ -195,6 +195,7 @@ parameters:
         singleArgKeyValueShorthand: true
         allowReturnOnlyTemplates: true
         strictTemplateInference: true
+        strictInstanceTemplateLocking: true
         persistentVar: true
         respectTypePhpIgnore: false
 ```
@@ -206,6 +207,7 @@ parameters:
 | `singleArgKeyValueShorthand` | `true` | Expand `Map<V>` to `Map<DefaultKey, V>` for 2-template key-value generics. |
 | `allowReturnOnlyTemplates` | `true` | Suppress `method.templateTypeNotInParameter` and `function.templateTypeNotInParameter` (requires `templateBind: true`). |
 | `strictTemplateInference` | `true` | Enforce TypePHP's non-widening first-argument template inference. |
+| `strictInstanceTemplateLocking` | `true` | Enforce lazy first-call class-template locking on unannotated local generic `new` instances, object-handle aliases, and fluent chained instantiations. |
 | `persistentVar` | `true` | Enforce lexical-scope persistence on local `@var` annotations across subsequent mutations and `unset()`. |
 | `respectTypePhpIgnore` | `false` | Skip annotations marked with `@typephp-ignore` / `@typephp-disable`. Kept `false` by default so runtime-ignored hot paths can still be verified statically. |
 
@@ -230,6 +232,7 @@ parameters:
 | `typephp.templateBind.argument` | Call argument violates a template bound by `@template-bind` (or a locked omitted default). |
 | `typephp.templateBind.onNew` | `@template-bind` used on `new` instead of inline `/** @var Class<...> */`. |
 | `typephp.templateInference.argument` | Argument conflicts with TypePHP's strict first-argument template inference. |
+| `typephp.instanceTemplate.argument` | Instance method argument conflicts with a class template locked on an earlier call on the same unannotated generic `new` instance. |
 | `typephp.persistentVar.assign` | Subsequent assignment, compound op, inc/dec, destructuring, dim write, or object-shape write violates an active persistent `@var`. |
 | `typephp.persistentVar.unset` | `unset()` violates an active persistent `@var` (e.g. required shape key/property, `list`, or `non-empty-*`). |
 

@@ -5,6 +5,7 @@ parameters:
         singleArgKeyValueShorthand: true
         allowReturnOnlyTemplates: true
         strictTemplateInference: true
+        strictInstanceTemplateLocking: true
         persistentVar: true
         respectTypePhpIgnore: false
 
@@ -15,6 +16,7 @@ parametersSchema:
         singleArgKeyValueShorthand: bool()
         allowReturnOnlyTemplates: bool()
         strictTemplateInference: bool()
+        strictInstanceTemplateLocking: bool()
         persistentVar: bool()
         respectTypePhpIgnore: bool()
     ])
@@ -27,6 +29,7 @@ services:
             templateBind: %typephp.templateBind%
             respectTypePhpIgnore: %typephp.respectTypePhpIgnore%
             persistentVar: %typephp.persistentVar%
+            strictInstanceTemplateLocking: %typephp.strictInstanceTemplateLocking%
         tags:
             - phpstan.parser.richParserNodeVisitor
 
@@ -63,6 +66,8 @@ services:
 
     - TypePHP\PHPStan\Rule\StrictTemplateInferenceRule
 
+    - TypePHP\PHPStan\Rule\StrictInstanceTemplateRule
+
     - TypePHP\PHPStan\Rule\PersistentVarRule
 
     - TypePHP\PHPStan\Rule\PersistentVarParamOutRule
@@ -87,6 +92,8 @@ conditionalTags:
         phpstan.rules.rule: %typephp.templateBind%
     TypePHP\PHPStan\Rule\StrictTemplateInferenceRule:
         phpstan.rules.rule: %typephp.strictTemplateInference%
+    TypePHP\PHPStan\Rule\StrictInstanceTemplateRule:
+        phpstan.rules.rule: %typephp.strictInstanceTemplateLocking%
     TypePHP\PHPStan\Rule\PersistentVarRule:
         phpstan.rules.rule: %typephp.persistentVar%
     TypePHP\PHPStan\Rule\PersistentVarParamOutRule:

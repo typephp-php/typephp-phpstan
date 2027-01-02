@@ -46,4 +46,5 @@ it('rejects invalid code on the exact same line in both TypePHP runtime and PHPS
     'foreach by-reference mutation' => ['invalid-foreach-by-ref.php', 'foreach-by-ref', 'typephp.persistentVar.assign'],
     'by-reference @param-out mismatch' => ['invalid-param-out.php', 'param-out', 'typephp.persistentVar.paramOut'],
     'dual @var on local new assignment' => ['invalid-dual-var-new.php', 'dual-var-new', 'typephp.annotatedNew.assign'],
+    'first-call instance class template lock' => ['invalid-instance-template-lock.php', 'instance-template-lock', 'typephp.instanceTemplate.argument'],
 ]);

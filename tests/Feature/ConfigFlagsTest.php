@@ -79,3 +79,14 @@ it('still reports conflicting dual @var on local new when persistentVar is disab
     expect($result['errors'])->toHaveCount(1);
     expect($result['errors'][0]['identifier'])->toBe('typephp.annotatedNew.assign');
 });
+
+it('allows heterogeneous instance method calls on unannotated new when strictInstanceTemplateLocking is disabled', function (): void {
+    $result = PhpStanProcessRunner::analyse(
+        __DIR__ . '/../Fixtures/ConfigFlags/instance-template-disabled.neon',
+        __DIR__ . '/../Fixtures/Parity/invalid-instance-template-lock.php',
+    );
+
+    expect($result['internalErrors'])->toBe([]);
+    expect($result['errors'])->toBe([]);
+    expect($result['exitCode'])->toBe(0);
+});

@@ -146,7 +146,7 @@ final class StrictTemplateInferenceRule implements Rule
                     continue;
                 }
 
-                $generalized = $this->stripExactClassFlavor(
+                $generalized = self::stripExactClassFlavor(
                     $inferredType->generalize(GeneralizePrecision::lessSpecific()),
                 );
                 if ($this->isOpaqueInferenceType($generalized)) {
@@ -195,7 +195,7 @@ final class StrictTemplateInferenceRule implements Rule
                     if (! isset($boundTypes[$tName])) {
                         $inferred = $descriptor['kind'] === 'class-string'
                             ? $itemType->getClassStringObjectType()
-                            : $this->generalizeBareValueType(
+                            : self::generalizeBareValueType(
                                 $descriptor['nullable'] ? TypeCombinator::removeNull($itemType) : $itemType,
                             );
 
@@ -602,7 +602,7 @@ final class StrictTemplateInferenceRule implements Rule
     /**
      * Mirrors TypePHP\Internal\Generics\TemplateManager::inferTypeFromValue().
      */
-    private function generalizeBareValueType(Type $type): Type
+    public static function generalizeBareValueType(Type $type): Type
     {
         if ($type->isList()->yes()) {
             return TypeCombinator::intersect(
@@ -615,14 +615,14 @@ final class StrictTemplateInferenceRule implements Rule
             return new ArrayType(new MixedType(), new MixedType());
         }
 
-        return $this->stripExactClassFlavor($type->generalize(GeneralizePrecision::lessSpecific()));
+        return self::stripExactClassFlavor($type->generalize(GeneralizePrecision::lessSpecific()));
     }
 
     /**
      * Drops PHPStan 2.4+'s `asFinal()` ("exact class") flavor attached to `new Foo()` expressions
      * so inferring `T` from `new Animal()` yields normal `Animal` (accepting `Dog` subclasses).
      */
-    private function stripExactClassFlavor(Type $type): Type
+    public static function stripExactClassFlavor(Type $type): Type
     {
         return TypeTraverser::map($type, static function (Type $current, callable $traverse): Type {
             if ($current instanceof TemplateType) {
@@ -670,7 +670,7 @@ final class StrictTemplateInferenceRule implements Rule
 
     private function describeWidenedType(Type $boundType, Type $secondType): string
     {
-        $widened = TypeCombinator::union($boundType, $this->generalizeBareValueType($secondType));
+        $widened = TypeCombinator::union($boundType, self::generalizeBareValueType($secondType));
 
         return $widened->describe(VerbosityLevel::typeOnly());
     }
