@@ -63,6 +63,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         private readonly bool $respectTypePhpIgnore = false,
         private readonly bool $persistentVar = true,
         private readonly bool $strictInstanceTemplateLocking = true,
+        private readonly bool $typestateAliasing = true,
     ) {
         $this->varScopeTracker = new VarScopeTracker();
     }
@@ -86,7 +87,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 
     public function enterNode(Node $node): ?Node
     {
-        if ($this->persistentVar || $this->strictInstanceTemplateLocking) {
+        if ($this->persistentVar || $this->strictInstanceTemplateLocking || $this->typestateAliasing) {
             $this->varScopeTracker->enterNode($node);
         }
 
@@ -130,7 +131,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         if ($node instanceof Node\Stmt\Unset_) {
             if ($this->persistentVar) {
                 $this->handleUnsetStmt($node);
-            } elseif ($this->strictInstanceTemplateLocking) {
+            } elseif ($this->strictInstanceTemplateLocking || $this->typestateAliasing) {
                 foreach ($node->vars as $varExpr) {
                     if ($varExpr instanceof Node\Expr\Variable && \is_string($varExpr->name)) {
                         $this->varScopeTracker->unregisterTrackedInstance($varExpr->name);
@@ -155,6 +156,9 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 
         if ($node instanceof Node\Expr\New_) {
             $this->handleDirectNew($node);
+            if ($this->typestateAliasing && ! $node->isFirstClassCallable()) {
+                $this->attachTypestateCallArgs($node);
+            }
 
             return null;
         }
@@ -174,6 +178,59 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
             $escape = $this->varScopeTracker->getTrackedInstanceEscapeDescriptor($node->expr->name);
             if ($escape !== null) {
                 $node->setAttribute(AnnotationAttributes::INSTANCE_TEMPLATE_ESCAPE, $escape);
+            }
+        }
+
+        if (
+            $this->typestateAliasing
+            && $node instanceof Node\Expr\Assign
+            && ($node->var instanceof Node\Expr\PropertyFetch || $node->var instanceof Node\Expr\StaticPropertyFetch)
+            && $node->expr instanceof Node\Expr\Variable
+            && \is_string($node->expr->name)
+            && $node->expr->name !== 'this'
+            && ! ($this->respectTypePhpIgnore && $this->hasIgnoreComment($node))
+        ) {
+            $descriptor = $this->varScopeTracker->getTrackedInstanceCallDescriptor($node->expr->name);
+            if ($descriptor !== null) {
+                $node->setAttribute(AnnotationAttributes::TYPESTATE_PROPERTY_ASSIGN, [
+                    'instanceId' => $descriptor['instanceId'],
+                    'framePath' => $descriptor['framePath'],
+                    'seq' => $descriptor['seq'],
+                    'varName' => $descriptor['varName'],
+                ]);
+
+                $propName = null;
+                $isStatic = false;
+                $ownerVarName = null;
+                $ownerClassName = null;
+
+                if ($node->var instanceof Node\Expr\PropertyFetch && $node->var->name instanceof Node\Identifier) {
+                    $propName = $node->var->name->toString();
+                    if ($node->var->var instanceof Node\Expr\Variable && \is_string($node->var->var->name)) {
+                        $ownerVarName = $node->var->var->name;
+                    }
+                } elseif (
+                    $node->var instanceof Node\Expr\StaticPropertyFetch
+                    && $node->var->name instanceof Node\VarLikeIdentifier
+                    && $node->var->class instanceof Node\Name
+                ) {
+                    $propName = $node->var->name->toString();
+                    $isStatic = true;
+                    $ownerClassName = $this->varScopeTracker->resolveClassName($node->var->class);
+                }
+
+                if ($propName !== null) {
+                    $node->expr->setAttribute(AnnotationAttributes::TYPESTATE_PROPERTY_ASSIGN_PRE, [
+                        'instanceId' => $descriptor['instanceId'],
+                        'framePath' => $descriptor['framePath'],
+                        'seq' => $descriptor['seq'],
+                        'line' => $node->getStartLine(),
+                        'propName' => $propName,
+                        'isStatic' => $isStatic,
+                        'ownerVarName' => $ownerVarName,
+                        'ownerClassName' => $ownerClassName,
+                    ]);
+                }
             }
         }
 
@@ -207,6 +264,27 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
             if ($this->strictInstanceTemplateLocking && $node instanceof Node\Expr\MethodCall && ! $node->isFirstClassCallable()) {
                 $this->handleMethodCallForInstanceTracking($node);
             }
+
+            if ($this->typestateAliasing && ! $node->isFirstClassCallable()) {
+                $this->attachTypestateCallArgs($node);
+                if (
+                    $node instanceof Node\Expr\MethodCall
+                    && $node->var instanceof Node\Expr\Variable
+                    && \is_string($node->var->name)
+                    && $node->var->name !== 'this'
+                    && ! ($this->respectTypePhpIgnore && $this->hasIgnoreComment($node))
+                ) {
+                    $descriptor = $this->varScopeTracker->getTrackedInstanceCallDescriptor($node->var->name);
+                    if ($descriptor !== null) {
+                        $node->setAttribute(AnnotationAttributes::TYPESTATE_TRANSITION, [
+                            'instanceId' => $descriptor['instanceId'],
+                            'framePath' => $descriptor['framePath'],
+                            'seq' => $descriptor['seq'],
+                            'varName' => $descriptor['varName'],
+                        ]);
+                    }
+                }
+            }
         }
 
         return null;
@@ -214,11 +292,11 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 
     public function leaveNode(Node $node): ?Node
     {
-        if (! $this->persistentVar && ! $this->strictInstanceTemplateLocking) {
+        if (! $this->persistentVar && ! $this->strictInstanceTemplateLocking && ! $this->typestateAliasing) {
             return null;
         }
 
-        if ($this->strictInstanceTemplateLocking && ($node instanceof Node\Expr\Assign || $node instanceof Node\Expr\AssignRef)) {
+        if (($this->strictInstanceTemplateLocking || $this->typestateAliasing) && ($node instanceof Node\Expr\Assign || $node instanceof Node\Expr\AssignRef)) {
             $this->handleLeaveAssignForInstanceTracking($node);
         }
 
@@ -490,7 +568,7 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         $expr = $node->expr;
 
         if (
-            $this->strictInstanceTemplateLocking
+            ($this->strictInstanceTemplateLocking || $this->typestateAliasing)
             && ($expr instanceof Node\Expr\Assign || $expr instanceof Node\Expr\AssignRef)
             && $expr->var instanceof Node\Expr\Variable
             && \is_string($expr->var->name)
@@ -614,18 +692,37 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
 
     private function handleReturnStmt(Node\Stmt\Return_ $node): void
     {
-        if ($node->expr === null) {
+        $expr = $node->expr;
+        if ($expr === null) {
             return;
         }
 
         if ($this->respectTypePhpIgnore && $this->hasIgnoreComment($node)) {
-            $this->markTargetIgnored($node->expr);
+            $this->markTargetIgnored($expr);
+        }
+
+        if (
+            $this->typestateAliasing
+            && $expr instanceof Node\Expr\Variable
+            && \is_string($expr->name)
+            && $expr->name !== 'this'
+            && ! ($this->respectTypePhpIgnore && $this->hasIgnoreComment($node))
+        ) {
+            $descriptor = $this->varScopeTracker->getTrackedInstanceCallDescriptor($expr->name);
+            if ($descriptor !== null) {
+                $node->setAttribute(AnnotationAttributes::TYPESTATE_RETURN, [
+                    'instanceId' => $descriptor['instanceId'],
+                    'framePath' => $descriptor['framePath'],
+                    'seq' => $descriptor['seq'],
+                    'varName' => $descriptor['varName'],
+                ]);
+            }
         }
 
         if ($this->templateBind) {
             $bindComment = $this->findTemplateBindComment($node);
             if ($bindComment !== null) {
-                $this->attachTemplateBindDoc($node->expr, $bindComment);
+                $this->attachTemplateBindDoc($expr, $bindComment);
             }
         }
 
@@ -638,15 +735,15 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
             return;
         }
 
-        if ($node->expr instanceof Node\Expr\New_) {
-            if ($this->attachNewVarDoc($node->expr, $doc, chainOnly: false)) {
+        if ($expr instanceof Node\Expr\New_) {
+            if ($this->attachNewVarDoc($expr, $doc, chainOnly: false)) {
                 $node->setAttribute(AnnotationAttributes::CONSUMED_VAR_STMT, true);
             }
 
             return;
         }
 
-        $rootNew = $this->findChainedRootNew($node->expr);
+        $rootNew = $this->findChainedRootNew($expr);
         if ($rootNew !== null && $this->attachNewVarDoc($rootNew, $doc, chainOnly: true)) {
             $node->setAttribute(AnnotationAttributes::CONSUMED_VAR_STMT, true);
             $node->setAttribute(AnnotationAttributes::CONSUMED_VAR_CHAIN_STMT, true);
@@ -937,6 +1034,50 @@ final class TypePHPAnnotationVisitor extends NodeVisitorAbstract
         }
 
         return false;
+    }
+
+    private function attachTypestateCallArgs(
+        Node\Expr\FuncCall|Node\Expr\MethodCall|Node\Expr\NullsafeMethodCall|Node\Expr\StaticCall|Node\Expr\New_ $node,
+    ): void {
+        if ($this->respectTypePhpIgnore && $this->hasIgnoreComment($node)) {
+            return;
+        }
+
+        /** @var array<int, array{instanceId: int, framePath: non-empty-list<int>, seq: int, varName: string}> $trackedArgs */
+        $trackedArgs = [];
+        $sharedSeq = null;
+        $framePath = $this->varScopeTracker->getFramePath();
+
+        foreach (array_values($node->getArgs()) as $index => $arg) {
+            if (
+                $arg->unpack
+                || ! ($arg->value instanceof Node\Expr\Variable)
+                || ! \is_string($arg->value->name)
+                || $arg->value->name === 'this'
+            ) {
+                continue;
+            }
+
+            $entry = $this->varScopeTracker->getTrackedInstance($arg->value->name);
+            if ($entry === null) {
+                continue;
+            }
+
+            if ($sharedSeq === null) {
+                $sharedSeq = $this->varScopeTracker->nextSeq();
+            }
+
+            $trackedArgs[$index] = [
+                'instanceId' => $entry['id'],
+                'framePath' => $framePath,
+                'seq' => $sharedSeq,
+                'varName' => $arg->value->name,
+            ];
+        }
+
+        if ($trackedArgs !== []) {
+            $node->setAttribute(AnnotationAttributes::TYPESTATE_CALL_ARGS, $trackedArgs);
+        }
     }
 
     private function handleMethodCallForInstanceTracking(Node\Expr\MethodCall $node): void

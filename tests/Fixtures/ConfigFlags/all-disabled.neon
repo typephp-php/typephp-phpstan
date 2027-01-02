@@ -9,4 +9,5 @@ parameters:
         singleArgKeyValueShorthand: false
         strictTemplateInference: false
         strictInstanceTemplateLocking: false
+        typestateAliasing: false
         persistentVar: false

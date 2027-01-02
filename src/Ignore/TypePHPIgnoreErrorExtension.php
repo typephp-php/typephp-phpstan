@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace TypePHP\PHPStan\Ignore;
 
 use PhpParser\Node;
+use PHPStan\Analyser\ArgumentsNormalizer;
 use PHPStan\Analyser\Error;
 use PHPStan\Analyser\IgnoreErrorExtension;
 use PHPStan\Analyser\Scope;
+use PHPStan\Rules\RuleLevelHelper;
 use TypePHP\PHPStan\Ast\AnnotationAttributes;
 use TypePHP\PHPStan\Resolver\AnnotatedNewResolver;
 use TypePHP\PHPStan\Resolver\TemplateBindResolver;
+use TypePHP\PHPStan\Resolver\TypestateAliasTracker;
 
 /**
  * @internal
@@ -24,9 +27,12 @@ final class TypePHPIgnoreErrorExtension implements IgnoreErrorExtension
     public function __construct(
         private readonly AnnotatedNewResolver $annotatedNewResolver,
         private readonly TemplateBindResolver $templateBindResolver,
+        private readonly TypestateAliasTracker $typestateAliasTracker,
+        private readonly RuleLevelHelper $ruleLevelHelper,
         private readonly bool $annotatedNew = true,
         private readonly bool $templateBind = true,
         private readonly bool $allowReturnOnlyTemplates = true,
+        private readonly bool $typestateAliasing = true,
     ) {
     }
 
@@ -99,7 +105,149 @@ final class TypePHPIgnoreErrorExtension implements IgnoreErrorExtension
             }
         }
 
+        if ($this->typestateAliasing && $this->shouldIgnoreTypestateAliasError($identifier, $error->getMessage(), $node, $scope)) {
+            return true;
+        }
+
         return false;
+    }
+
+    private function shouldIgnoreTypestateAliasError(string $identifier, string $message, Node $node, Scope $scope): bool
+    {
+        $file = $scope->getFile();
+        $strict = $scope->isDeclareStrictTypes();
+
+        if ($identifier === 'return.type' && $node instanceof Node\Stmt\Return_) {
+            /** @var array{instanceId: int, framePath: non-empty-list<int>, seq: int, varName: string}|null $descriptor */
+            $descriptor = $node->getAttribute(AnnotationAttributes::TYPESTATE_RETURN);
+            if (! \is_array($descriptor)) {
+                return false;
+            }
+
+            $trackedType = $this->typestateAliasTracker->getEffectiveType($file, $descriptor['seq'], $descriptor['instanceId'], $descriptor['framePath']);
+            $expectedType = $this->typestateAliasTracker->resolveReturnType($scope);
+
+            return $trackedType !== null
+                && $expectedType !== null
+                && $this->ruleLevelHelper->accepts($expectedType, $trackedType, $strict)->result;
+        }
+
+        if ($identifier === 'assign.propertyType') {
+            if ($node instanceof Node\Expr\Assign) {
+                /** @var array{instanceId: int, framePath: non-empty-list<int>, seq: int, varName: string}|null $descriptor */
+                $descriptor = $node->getAttribute(AnnotationAttributes::TYPESTATE_PROPERTY_ASSIGN);
+                if (! \is_array($descriptor)) {
+                    return false;
+                }
+
+                $trackedType = $this->typestateAliasTracker->getEffectiveType($file, $descriptor['seq'], $descriptor['instanceId'], $descriptor['framePath']);
+                $expectedType = $this->typestateAliasTracker->resolvePropertyType($node, $scope);
+
+                return $trackedType !== null
+                    && $expectedType !== null
+                    && $this->ruleLevelHelper->accepts($expectedType, $trackedType, $strict)->result;
+            }
+
+            return $this->typestateAliasTracker->isPropertyAssignAllowed($file, $node->getStartLine(), $message);
+        }
+
+        if (
+            $identifier === 'argument.type'
+            && (
+                $node instanceof Node\Expr\FuncCall
+                || $node instanceof Node\Expr\MethodCall
+                || $node instanceof Node\Expr\NullsafeMethodCall
+                || $node instanceof Node\Expr\StaticCall
+                || $node instanceof Node\Expr\New_
+            )
+            && ! $node->isFirstClassCallable()
+        ) {
+            /** @var array<int, array{instanceId: int, framePath: non-empty-list<int>, seq: int, varName: string}>|null $trackedArgs */
+            $trackedArgs = $node->getAttribute(AnnotationAttributes::TYPESTATE_CALL_ARGS);
+            if (! \is_array($trackedArgs) || $trackedArgs === []) {
+                return false;
+            }
+
+            $paramIndex = $this->extractArgumentParameterIndex($message);
+            if ($paramIndex === null) {
+                return false;
+            }
+
+            $variant = $this->typestateAliasTracker->resolveCallVariant($node, $scope);
+            if ($variant === null) {
+                return false;
+            }
+
+            $rawArgs = $node->getArgs();
+            $reorderedArgs = ArgumentsNormalizer::reorderArgs($variant, $rawArgs);
+            if ($reorderedArgs === null || ! isset($reorderedArgs[$paramIndex])) {
+                return false;
+            }
+
+            $targetArg = $reorderedArgs[$paramIndex];
+            $origIndex = null;
+            foreach ($rawArgs as $idx => $rawArg) {
+                if ($rawArg === $targetArg) {
+                    $origIndex = $idx;
+
+                    break;
+                }
+            }
+
+            if ($origIndex === null || ! isset($trackedArgs[$origIndex])) {
+                return false;
+            }
+
+            $parameters = $variant->getParameters();
+            $paramCount = \count($parameters);
+            if ($paramCount === 0) {
+                return false;
+            }
+
+            $lastParameter = $parameters[$paramCount - 1];
+            $param = $parameters[$paramIndex] ?? ($lastParameter->isVariadic() ? $lastParameter : null);
+            if ($param === null) {
+                return false;
+            }
+
+            $descriptor = $trackedArgs[$origIndex];
+            $trackedType = $this->typestateAliasTracker->getEffectiveType($file, $descriptor['seq'], $descriptor['instanceId'], $descriptor['framePath']);
+
+            return $trackedType !== null
+                && $this->ruleLevelHelper->accepts($param->getType(), $trackedType, $strict)->result;
+        }
+
+        return false;
+    }
+
+    private function extractArgumentParameterIndex(string $message): ?int
+    {
+        $prefix = 'Parameter #';
+        if (! str_starts_with($message, $prefix)) {
+            return null;
+        }
+
+        $len = \strlen($message);
+        $i = \strlen($prefix);
+        if ($i >= $len || \ord($message[$i]) < 0x30 || \ord($message[$i]) > 0x39) {
+            return null;
+        }
+
+        $num = 0;
+        while ($i < $len) {
+            $byte = \ord($message[$i]);
+            if ($byte < 0x30 || $byte > 0x39) {
+                break;
+            }
+            $num = ($num * 10) + ($byte - 0x30);
+            $i++;
+        }
+
+        if ($i >= $len || $message[$i] !== ' ' || $num < 1) {
+            return null;
+        }
+
+        return $num - 1;
     }
 
     private function extractUnresolvedTemplateName(string $message): ?string
